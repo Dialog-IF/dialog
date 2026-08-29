@@ -62,6 +62,10 @@ Release notes:
 		Compiler: better messages when adding resource files to an
 		.aastory file, on both success and failure
 
+		Backend: styles are now properly reset after printing a progress
+		bar inside a div on Z-machine. (Previously it would reset to
+		unstyled text, even if the div was bold or italic.)
+
 		Unit test runner: (game over) and (game over $) are
 		now overridden in unit.dg, to enable testing of win
 		conditions.
