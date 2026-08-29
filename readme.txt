@@ -53,8 +53,12 @@ Release notes:
 		closures, which was previously only fixed for the debugger, not
 		for the compiler. Oops!
 
-		Unit test runner: (game over) and (game over $) are now
-		overridden in unit.dg, to enable testing of win conditions.
+		Backend: colored spans inside (collect words) no longer corrupt
+		the stack on Z-machine.
+
+		Unit test runner: (game over) and (game over $) are
+		now overridden in unit.dg, to enable testing of win
+		conditions.
 
 		Documentation: even more has been added to chapter 12.
 
