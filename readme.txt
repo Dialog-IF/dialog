@@ -59,6 +59,9 @@ Release notes:
 		Backend: colored spans inside (collect words) no longer corrupt
 		the stack on Z-machine.
 
+		Compiler: better messages when adding resource files to an
+		.aastory file, on both success and failure
+
 		Unit test runner: (game over) and (game over $) are
 		now overridden in unit.dg, to enable testing of win
 		conditions.
