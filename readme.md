@@ -56,6 +56,9 @@ wasmtime run --dir=. src/dialogc.wasm story.dg stdlib.dg
 
 ### 1c/04, Lib 1.2.4:
 
+		Language: ($ times $ into $) now fails if the product is too
+		large, rather than succeeding with the wrong result.
+
 		Library: LOOK OUT in a room without an #out exit now lists the
 		possible exits. The previous message, "There's no obvious way
 		out of here", was often misleading.
@@ -82,7 +85,7 @@ wasmtime run --dir=. src/dialogc.wasm story.dg stdlib.dg
 		Language: CSS text-decoration: reverse has been replaced with
 		-iftf-reverse-video: reverse for compatibility reasons.
 
-		Compiler: patched over a bug with non-ASCII word separators.
+		Compiler: Patched over a bug with non-ASCII word separators.
 		The problem isn't really fixed, but it will no longer corrupt
 		your game text.
 
