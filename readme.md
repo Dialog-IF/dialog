@@ -52,7 +52,6 @@ wasmtime run --dir=. src/dialogc.wasm story.dg stdlib.dg
 
 <https://github.com/Dialog-IF/dialog/>
 
-<<<<<<< HEAD
 ## Release notes
 
 ### 1c/04, Lib 1.2.4:
