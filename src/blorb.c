@@ -264,7 +264,7 @@ static void addstr_escape(char *str, int allow_par) {
 	free(buf);
 }
 
-static void build_ifiction(struct program *prg, uint8_t *imgdata, int imgwidth, int imgheight, int imgformat, char *coveralt, int zver) {
+static void build_ifiction(struct program *prg, char *coveralt, int zver) {
 	char buf[64];
 
 	addstr("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -295,22 +295,22 @@ static void build_ifiction(struct program *prg, uint8_t *imgdata, int imgwidth, 
 		addstr("</description>\n");
 	}
 	addstr("    </bibliographic>\n");
-	if(imgdata) {
-		if(imgwidth > 1200 || imgheight > 1200) {
+	if(covertype) {
+		if(coverw > 1200 || coverh > 1200) {
 			report(LVL_ERR, 0, "Maximum dimensions for cover image: 1200 x 1200 pixels.");
 			exit(1);
 		}
 		addstr("    <cover>\n");
-		if(imgformat == RES_PNG) {
+		if(covertype == RES_PNG) {
 			addstr("      <format>png</format>\n");
 		} else {
 			addstr("      <format>jpeg</format>\n");
 		}
-		snprintf(buf, sizeof(buf), "%d", imgheight);
+		snprintf(buf, sizeof(buf), "%d", coverh);
 		addstr("      <height>");
 		addstr(buf);
 		addstr("</height>\n");
-		snprintf(buf, sizeof(buf), "%d", imgwidth);
+		snprintf(buf, sizeof(buf), "%d", coverw);
 		addstr("      <width>");
 		addstr(buf);
 		addstr("</width>\n");
@@ -357,7 +357,7 @@ static void build_ifiction(struct program *prg, uint8_t *imgdata, int imgwidth, 
 		addstr(buf);
 		addstr("</release>\n");
 		addstr("      <compiler>Dialog compiler version " VERSION "</compiler>\n");
-		if(imgdata) {
+		if(covertype) {
 			addstr("      <coverpicture>1</coverpicture>\n");
 		}
 		addstr("    </zcode>\n");
@@ -508,7 +508,7 @@ void emit_blorb(
 		report(LVL_WARN, 0, "Ignoring alt-text since no cover image filename was given.");
 	}
 
-	build_ifiction(prg, imgdata, imgwidth, imgheight, imgformat, coveralt, zver);
+	build_ifiction(prg, coveralt, zver);
 
 	f = fopen(fname, "wb");
 	if(!f) {
