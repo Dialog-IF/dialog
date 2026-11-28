@@ -28,30 +28,55 @@ struct blorb_resource {
 	uint32_t offset; // Where in the blorb it begins
 	int type; // FILE_*
 	int id; // 0 executable, 1 cover, 3+ Dialog resources
-	// (For historical reasons, the SOUND_EFFECT opcode can only play resources with IDs >2, so the Blorb resource ID is the Dialog resource ID + 3)
-	char *path;
+	// (For historical reasons, the SOUND_EFFECT opcode can only play
+	//  resources with IDs >2, so the Blorb resource ID is the Dialog
+	//  resource ID + 3)
+	char *path; // NULL to use buf instead
 	char *alt;
+	uint8_t *buf;
 };
 
 static struct blorb_resource *blorb_resource = NULL;
 static int n_blorb_resource = 0;
 
 static uint32_t coverw, coverh;
+static int covertype;
 
 static char *strbuf; // For building the ifiction record
 static int strsize, strpos;
 
+static uint32_t blorb_resource_size(struct blorb_resource *res) {
+	return (
+		res->size +
+		(res->type == RES_AIFF ? 0 : 8)
+		// Chunk header not needed for AIFF
+		// (because it's already a FORM)
+		+ 1
+	) & ~1; // Round to the next two-byte boundary
+}
+
 static struct blorb_resource* add_resource() {
+	struct blorb_resource *res = NULL;
+	
 	blorb_resource = realloc(blorb_resource, ++n_blorb_resource * sizeof(*blorb_resource)); // Allocate new space
 	if(!blorb_resource) { // Unlikely to ever happen
 		report(LVL_ERR, 0, "Failed to allocate: %s", strerror(errno));
 		exit(1);
 	}
-	return blorb_resource + n_blorb_resource - 1;
+	res = blorb_resource + n_blorb_resource - 1;
+	
+	res->size = 0;
+	res->offset = 0;
+	res->type = RES_NONE;
+	res->id = -1;
+	res->path = NULL;
+	res->alt = NULL;
+	res->buf = NULL;
+	
+	return res;
 }
 
 // Stat a file to get its size, then look for magic numbers
-static const uint32_t max_file_size = 0x1000000UL;
 static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 	FILE *f;
 	struct stat st;
@@ -65,6 +90,8 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 	const uint8_t aiff_magic[4] = {'A', 'I', 'F', 'F'};
 	const uint8_t ogg_magic[4] = {'O', 'g', 'g', 'S'}; // Technically this only confirms Ogg, not Ogg Vorbis, but other Ogg data is rare and confirming Vorbis is harder
 	const uint8_t mp3_magic[3] = {'I', 'D', '3'}; // MP3 likewise lacks a magic number; we test for ID3 tags and also for common two-byte file starts without ID3 tags
+
+	static const uint32_t max_file_size = 0x1000000UL;
 
 	f = fopen(path, "rb");
 	if(!f) {
@@ -96,6 +123,7 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 	if(*size >= 0x18 && !memcmp(buf, png_magic, 8)) {
 		*type = RES_PNG;
 		if(is_cover) { // Also need its dimensions
+			covertype = RES_PNG;
 			coverw =
 				(buf[0x10] << 24) |
 				(buf[0x11] << 16) |
@@ -110,6 +138,7 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 	} else if(*size >= 12 && !memcmp(buf, jpeg_magic1, 4) && !memcmp(buf+6, jpeg_magic2, 4)) {
 		*type = RES_JPEG;
 		if(is_cover) { // Also need its dimensions
+			covertype = RES_JPEG;
 			uint32_t pos = 4; // Position in the file: right after the first magic numbers
 			int block;
 			for(;;) {
@@ -144,7 +173,7 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 	}
 }
 
-void add_resource_from_path(char *path, char *alt, int id) {
+static void add_resource_from_path(char *path, char *alt, int id) {
 	uint32_t size;
 	int type;
 	
@@ -153,7 +182,7 @@ void add_resource_from_path(char *path, char *alt, int id) {
 	
 	struct blorb_resource *res = add_resource();
 	res->path = path;
-	res->alt = alt;
+	res->alt = alt; // Can be NULL
 	res->id = id;
 	res->size = size;
 	res->type = type;
@@ -448,6 +477,19 @@ void emit_blorb(
 	uint8_t *imgdata = 0;
 	int imgformat = RES_NONE;
 	int status;
+	struct blorb_resource *exec;
+
+	exec = add_resource(); // 0: Executable
+	exec->size = zlength;
+	exec->buf = zimage;
+	exec->id = 0;
+	exec->type = RES_EXEC;
+
+	if(coverfname) {
+		add_resource_from_path(coverfname, coveralt, 1); // 1: Cover
+	} else if(coveralt) {
+		report(LVL_WARN, 0, "Ignoring cover alt text since no cover image was given.");
+	}
 
 	if(coverfname) {
 		imgdata = loadfile(coverfname, &imgsize);
