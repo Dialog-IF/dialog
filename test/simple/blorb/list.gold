@@ -1,0 +1,6 @@
+5 chunks:
+  'RIdx' (28 bytes, start 12)
+  'ZCOD' (5992 bytes, start 48)
+  'Fspc' (4 bytes, start 6048)
+  'PNG ' (15672 bytes, start 6060)
+  'IFmd' (1282 bytes, start 21740)

@@ -1,0 +1,8 @@
+(program entry point)
+	Hello world!
+
+(library version)
+
+(define resource @starrynight) starrynight.jpg; Starry Night by Vincent van Gogh
+
+(story ifid) 20AC4DD0-2E25-4D72-BD64-92B0F877B56A
