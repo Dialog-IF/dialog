@@ -26,8 +26,9 @@ enum {
 struct blorb_resource {
 	uint32_t size; // How big this file is
 	uint32_t offset; // Where in the blorb it begins
-	int type; // FILE_*
-	int id; // 0 executable, 1 cover, 3+ Dialog resources
+	uint32_t altoffset; // Where in the blorb its alt text begins
+	int16_t type; // FILE_*
+	int16_t id; // 0 executable, 1 cover, 3+ Dialog resources
 	// (For historical reasons, the SOUND_EFFECT opcode can only play
 	//  resources with IDs >2, so the Blorb resource ID is the Dialog
 	//  resource ID + 3)
@@ -67,6 +68,7 @@ static struct blorb_resource* add_resource() {
 	
 	res->size = 0;
 	res->offset = 0;
+	res->altoffset = 0;
 	res->type = RES_NONE;
 	res->id = -1;
 	res->path = NULL;
@@ -177,6 +179,7 @@ static void add_resource_from_path(char *path, char *alt, int id) {
 	uint32_t size;
 	int type;
 	
+	if(!path) return; // http, https, and mailto resources have no paths
 	analyze_file(path, &type, &size, id==1);
 	if(type == RES_NONE) return; // Not something that can be put in a blorb
 	
@@ -372,6 +375,9 @@ static void put32(uint32_t x, FILE *f) {
 	fputc((x >> 8) & 0xff, f);
 	fputc((x >> 0) & 0xff, f);
 }
+static void put4c(const char code[4], FILE *f) {
+	fwrite(code, 4, 1, f);
+}
 
 // This function handles the logistics of opening and loading the file itself from disk
 uint8_t *loadfile(char *fname, uint32_t *fsize) {
@@ -515,6 +521,47 @@ void emit_blorb(
 		report(LVL_ERR, 0, "Error opening \"%s\" for output: %s", fname, strerror(errno));
 		exit(1);
 	}
+
+	// Blorb format (each four chars = four bytes)
+	// FORM size IFRS
+		// RIdx size nres
+			// usge indx offs
+			// ...
+		// type size datadatadata....
+		// ...
+		// Fspc 0004 0001
+		// IFmd size datadatadata....
+		// RDes size nres
+			// usge indx alen altaltaltalt....
+			// ...
+	// (note: chunk/form size never includes 8-byte header)
+	
+	uint32_t counter = 0;
+	counter += 12; // FORM size IFRS
+	counter += 12; // RIdx size nres
+	for(int i=0; i<n_blorb_resource; i++) {
+		counter += 12; // usge indx offs
+	}
+	for(int i=0; i<n_blorb_resource; i++) {
+		blorb_resource[i].offset = counter;
+		report(LVL_WARN, 0, "Resource %d is at %ld",
+				blorb_resource[i].id, counter);
+		counter += blorb_resource_size(blorb_resource+i);
+		// type size datadatadata....
+	}
+	counter += 12; // Fspc 0004 0001
+	counter += 8; // IFmd size
+	counter += (strpos + 1) & ~1; // datadatadata....
+	counter += 12; // RDes size nres
+	int has_alt = 0; // How many of the resources have alt text?
+	for(int i=0; i<n_blorb_resource; i++) {
+		if(!blorb_resource[i].alt) continue;
+		has_alt ++;
+		blorb_resource[i].altoffset = counter;
+		counter += 12; // usge indx alen
+		counter += strlen(blorb_resource[i].alt); // altaltaltalt....
+	}
+	uint32_t total_size = counter;
 
 	nres = 1 + !!imgdata;
 

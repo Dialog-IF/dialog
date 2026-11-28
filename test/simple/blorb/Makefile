@@ -24,6 +24,6 @@ play.out: helloworld.zblorb
 test: list.test index.test
 
 clean:
-	rm helloworld.zblorb
+	rm -f helloworld.zblorb *.out
 
 .PHONY: all test clean
