@@ -13,12 +13,156 @@
 #include "blorb.h"
 #include "report.h"
 
-#define IMAGE_NONE 0
-#define IMAGE_PNG 1
-#define IMAGE_JPEG 2
+enum {
+	RES_NONE = 0,
+	RES_EXEC,
+	RES_PNG,
+	RES_JPEG,
+	RES_MP3,
+	RES_OGG,
+	RES_AIFF,
+};
 
-static char *strbuf;
+struct blorb_resource {
+	uint32_t size; // How big this file is
+	uint32_t offset; // Where in the blorb it begins
+	int type; // FILE_*
+	int id; // 0 executable, 1 cover, 3+ Dialog resources
+	// (For historical reasons, the SOUND_EFFECT opcode can only play resources with IDs >2, so the Blorb resource ID is the Dialog resource ID + 3)
+	char *path;
+	char *alt;
+};
+
+static struct blorb_resource *blorb_resource = NULL;
+static int n_blorb_resource = 0;
+
+static uint32_t coverw, coverh;
+
+static char *strbuf; // For building the ifiction record
 static int strsize, strpos;
+
+static struct blorb_resource* add_resource() {
+	blorb_resource = realloc(blorb_resource, ++n_blorb_resource * sizeof(*blorb_resource)); // Allocate new space
+	if(!blorb_resource) { // Unlikely to ever happen
+		report(LVL_ERR, 0, "Failed to allocate: %s", strerror(errno));
+		exit(1);
+	}
+	return blorb_resource + n_blorb_resource - 1;
+}
+
+// Stat a file to get its size, then look for magic numbers
+static const uint32_t max_file_size = 0x1000000UL;
+static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
+	FILE *f;
+	struct stat st;
+	uint32_t read;
+	uint8_t *buf;
+
+	f = fopen(path, "rb");
+	if(!f) {
+		report(LVL_ERR, 0, "Failed to open \"%s\": %s", path, strerror(errno));
+		exit(1);
+	}
+
+	if(fstat(fileno(f), &st)) {
+		report(LVL_ERR, 0, "Failed to obtain file size for \"%s\": %s", path, strerror(errno));
+		exit(1);
+	}
+	if(st.st_size > max_file_size) {
+		report(LVL_ERR, 0, "Resource file %s is too large: %lu bytes (maximum is %lu)", path, st.st_size, max_file_size);
+		exit(1);
+	}
+	
+	*size = (uint32_t) st.st_size;
+	buf = malloc(*size);
+	read = fread(buf, *size, 1, f);
+	fclose(f);
+	
+	if(read != 1) {
+		report(LVL_ERR, 0, "Failed to read data from file %s", path);
+		exit(1);
+	}
+	
+	// Now we have our buffer; it's time to figure out the file type
+	// Use the most accurate checks first (the ones that check the most bytes)
+	const uint8_t png_magic[8] = {137, 'P', 'N', 'G', 13, 10, 26, 10};
+	if(*size >= 0x18 && !memcmp(buf, png_magic, 8)) {
+		*type = RES_PNG;
+		if(is_cover) { // Also need its dimensions
+			coverw =
+				(buf[0x10] << 24) |
+				(buf[0x11] << 16) |
+				(buf[0x12] <<  8) |
+				(buf[0x13] <<  0);
+			coverh =
+				(buf[0x14] << 24) |
+				(buf[0x15] << 16) |
+				(buf[0x16] <<  8) |
+				(buf[0x17] <<  0);
+		}
+	}
+	
+	const uint8_t jpeg_magic1[4] = {0xff, 0xd8, 0xff, 0xe0}; // JPEG doesn't actually have a magic number, but the vast, _vast_ majority of JPEG files start with these four bytes, then two other bytes, then the next four
+	const uint8_t jpeg_magic2[4] = {'J', 'F', 'I', 'F'};
+	if(*size >= 12 && !memcmp(buf, jpeg_magic1, 4) && !memcmp(buf+6, jpeg_magic2, 4)) {
+		*type = RES_JPEG;
+		if(is_cover) { // Also need its dimensions
+			uint32_t pos = 4; // Position in the file: right after the first magic numbers
+			int block;
+			for(;;) {
+				block = (buf[pos] << 8) | buf[pos+1]; // 16-bit block length
+				pos += block; // Skip this block (the first one will never have the image size in it)
+				if(pos+9 >= *size || buf[pos] != 0xff) {
+					report(LVL_ERR, 0, "File %s appears to be a JPEG, but is malformed", path);
+					exit(1); // File was recognized as JPEG, but is malformed (no start-of-frame block)
+				}
+				if(buf[pos+1] == 0xc0 || buf[pos+1] == 0xc2) { // "Start of frame" block contains the image size: [ffc0] [16-bit block length] [8-bit precision] [16-bit x] [16-bit y]
+					break;
+				}
+				pos += 2; // Skip this block marker, it's not the one we want
+			}
+			
+			coverh = (buf[pos+5] << 8) | buf[pos+6]; // These are in the opposite order the spec suggests, and I don't understand why
+			coverw = (buf[pos+7] << 8) | buf[pos+8];
+		}
+	}
+	
+	const uint8_t form_magic[4] = {'F', 'O', 'R', 'M'};
+	const uint8_t aiff_magic[4] = {'A', 'I', 'F', 'F'};
+	if(*size >= 12 && !memcmp(buf, form_magic, 4) && !memcmp(buf+8, aiff_magic, 4)) {
+		*type = RES_AIFF;
+	}
+	
+	const uint8_t ogg_magic[4] = {'O', 'g', 'g', 'S'}; // Technically this only confirms Ogg, not Ogg Vorbis, but other Ogg data is rare and confirming Vorbis is harder
+	if(*size >= 4 && !memcmp(buf, ogg_magic, 4)) {
+		*type = RES_OGG;
+	}
+	
+	const uint8_t mp3_magic[3] = {'I', 'D', '3'};
+	if(*size >= 3 && (
+		!memcmp(buf, mp3_magic, 3) ||
+		(buf[0] == 0xff && (
+			buf[1] == 0xfb || buf[1] == 0xf3 || buf[1] == 0xf2
+		))
+	)) {
+		*type = RES_MP3;
+	}
+}
+
+void add_resource_from_path(char *path, char *alt, int id) {
+	uint32_t size;
+	int type;
+	
+	analyze_file(path, &type, &size, id==1);
+	if(type == RES_NONE) return; // Not something that can be put in a blorb
+	
+	struct blorb_resource *res = add_resource();
+	res->path = path;
+	res->alt = alt;
+	res->id = id;
+	res->size = size;
+	res->type = type;
+}
 
 static void addstr(char *str) {
 	int len = strlen(str);
@@ -133,7 +277,7 @@ static void build_ifiction(struct program *prg, uint8_t *imgdata, int imgwidth, 
 			exit(1);
 		}
 		addstr("    <cover>\n");
-		if(imgformat == IMAGE_PNG) {
+		if(imgformat == RES_PNG) {
 			addstr("      <format>png</format>\n");
 		} else {
 			addstr("      <format>jpeg</format>\n");
@@ -307,15 +451,15 @@ void emit_blorb(
 	uint32_t imgsize;
 	int imgwidth = 0, imgheight = 0;
 	uint8_t *imgdata = 0;
-	int imgformat = IMAGE_NONE;
+	int imgformat = RES_NONE;
 	int status;
 
 	if(coverfname) {
 		imgdata = loadfile(coverfname, &imgsize);
 		if(!(status = is_png(imgdata, imgsize, &imgwidth, &imgheight))) {
-			imgformat = IMAGE_PNG;
+			imgformat = RES_PNG;
 		} else if(!(status = is_jpeg(imgdata, imgsize, &imgwidth, &imgheight))) {
-			imgformat = IMAGE_JPEG;
+			imgformat = RES_JPEG;
 		} else if(status == 2) { // Malformed file code
 			report(LVL_ERR, 0, "Cover image %s appears to be in JPEG format, but contents are malformed", coverfname);
 			exit(1);
@@ -370,7 +514,7 @@ void emit_blorb(
 		put32(4, f);
 		put32(1, f);
 
-		fwrite((imgformat == IMAGE_PNG ? "PNG " : "JPEG"), 4, 1, f);
+		fwrite((imgformat == RES_PNG ? "PNG " : "JPEG"), 4, 1, f);
 		put32(imgsize, f);
 		fwrite(imgdata, imgsize, 1, f);
 		if(imgsize & 1) fputc(0, f);
