@@ -2006,7 +2006,7 @@ int frontend_visit_clauses(struct program *prg, struct arena *temp_arena, struct
 			if(!decode_output(&body, cl->body, 0, 0, &cl->predicate->pred->arena, "Resource definition body")) {
 				return 0;
 			}
-			id = prg->nresource++;
+			id = prg->nresource++; // Sequential numerical ID
 			prg->resources = realloc(prg->resources, prg->nresource * sizeof(struct extresource));
 			alt = strchr(body, ';'); // First, look for alt text, set off by a semicolon
 			if(alt) {
@@ -2060,6 +2060,9 @@ int frontend_visit_clauses(struct program *prg, struct arena *temp_arena, struct
 			prg->resources[id].options = opt;
 			prg->resources[id].alt = alt;
 			prg->resources[id].line = cl->line;
+			
+			// Add a clause to ( resolve resource $Id $Num) mapping the
+			// resource name to its index number
 			sub = arena_calloc(&cl->predicate->pred->arena, sizeof(*sub));
 			sub->predicate = find_builtin(prg, BI_RESOLVERESOURCE);
 			sub->arena = &cl->predicate->pred->arena;
@@ -2449,6 +2452,9 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	struct eval_state es;
 	int success;
 
+	// Do a bit of cleanup for the debugger specifically, where
+	// the previous implementation of each predicate is stored to
+	// match up (select) statements; here, we discard that old data
 	for(i = 0; i < prg->npredicate; i++) {
 		predname = prg->predicates[i];
 		if(!predname->special) {
@@ -2498,6 +2504,9 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	} else if(lexer.lib_file != nfile - 1) {
 		report(LVL_WARN, 0, "The library (in this case %s) should normally appear last on the commandline.", sourcefile[lexer.lib_file]);
 	}
+	// Record the lib_file here for use in warnings later: duplicate
+	// definitions of metadata predicates are only a warning if they
+	// appear outside the library. (Yes, this is its only use.)
 	prg->lib_file = lexer.lib_file;
 	
 	// Warn about objects never used as topics, depending on topic_warning_level
@@ -2513,6 +2522,7 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		}
 	}
 
+	// For dictionary debugging
 	if(verbose >= 4) {
 		struct word *w;
 
@@ -2525,11 +2535,22 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		}
 	}
 
+	// This is where the actual parsing happens
 	if(!frontend_visit_clauses(prg, &lexer.temp_arena, &first_clause)) {
 		arena_free(&lexer.temp_arena);
 		frontend_reset_program(prg);
 		return 0;
 	}
+
+	// Certain builtin predicates have their implementations added
+	// directly to the AST; their Dialog equivalents are shown here.
+	// (Builtins starting with a space are internal and cannot be
+	// typed by the author.)
+
+	/*
+		(query [$Head | $Tail])
+			*( invoke-closure $Head $Tail [])
+	*/
 
 	predname = find_builtin(prg, BI_QUERY);
 	cl = mkclause(predname->pred);
@@ -2545,6 +2566,11 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	cl->body->children[1] = deepcopy_astnode(cl->params[0]->children[1], cl->arena, 0);
 	cl->body->children[2] = mkast(AN_EMPTY_LIST, 0, cl->arena, 0);
 	add_clause(cl, predname->pred);
+
+	/*
+		(query [$Head | $Tail] $Arg)
+			*( invoke-closure $Head $Tail $Arg)
+	*/
 
 	predname = find_builtin(prg, BI_QUERY_ARG);
 	cl = mkclause(predname->pred);
@@ -2563,6 +2589,12 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	cl->body->children[2] = deepcopy_astnode(cl->params[1], cl->arena, 0);
 	add_clause(cl, predname->pred);
 
+	/*
+		(embed resource $Id)
+			( resolve resource $Id $Num)
+			( embed resource $Num)
+	*/
+
 	predname = find_builtin(prg, BI_EMBEDRESOURCE);
 	cl = mkclause(predname->pred);
 	cl->params[0] = mkast(AN_VARIABLE, 0, cl->arena, 0);
@@ -2578,6 +2610,12 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	cl->body->next_in_body->predicate = find_builtin(prg, BI_EMBED_INTERNAL);
 	cl->body->next_in_body->children[0] = deepcopy_astnode(cl->body->children[1], cl->arena, 0);
 	add_clause(cl, predname->pred);
+
+	/*
+		(can embed resource $Id)
+			( resolve resource $Id $Num)
+			( can embed resource $Num)
+	*/
 
 	predname = find_builtin(prg, BI_CAN_EMBED);
 	cl = mkclause(predname->pred);
@@ -2595,6 +2633,9 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	cl->body->next_in_body->children[0] = deepcopy_astnode(cl->body->children[1], cl->arena, 0);
 	add_clause(cl, predname->pred);
 
+	// Transform negative rules like ~(animate #ship) into
+	// (animate #ship) (just) (fail)
+	// Otherwise go through and flag all clauses which contain (just)
 	for(i = 0; i < prg->npredicate; i++) {
 		pred = prg->predicates[i]->pred;
 		for(j = 0; j < pred->nclause; j++) {
@@ -2613,6 +2654,8 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		}
 	}
 
+	// Go through and recursively flag any predicate used in a (now)
+	// expression. If this process ever fails, at any level, returns 0.
 	success = 1;
 	for(i = 0; i < prg->npredicate; i++) {
 		pred = prg->predicates[i]->pred;
@@ -2629,6 +2672,10 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		return 0;
 	}
 
+	// Go through and warn about the different ways predicates can
+	// be used. If a predicate is in only one of definition, use,
+	// and interface, that's a warning. Dynamic predicates are also
+	// warned about if not used, even if they have an interface.
 	for(i = 0; i < prg->npredicate; i++) {
 		predname = prg->predicates[i];
 		pred = predname->pred;
@@ -2682,6 +2729,7 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	}
 
 #if 0
+	// Debug the (just) flag
 	for(i = 0; i < prg->npredicate; i++) {
 		if(!prg->predicates[i]->special
 		&& !(prg->predicates[i]->pred->flags & PREDF_MACRO)
@@ -2694,6 +2742,9 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	}
 #endif
 
+	// For every clause, analyze which variables it contains; this is
+	// where we warn about singletons, but also where we allocate the
+	// memory for those variables' details (see ast.c)
 	for(i = 0; i < prg->npredicate; i++) {
 		predname = prg->predicates[i];
 		pred = predname->pred;
@@ -2702,6 +2753,10 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		}
 	}
 
+	// If the global flags allow inlining (not true in the debugger due
+	// to interrupts), go through and look for predicates with a single
+	// clause, where all the inputs are non-overlapping variables; those
+	// can safely be inlined
 	if(prg->optflags & OPTF_INLINE) {
 		for(i = 0; i < prg->npredicate; i++) {
 			pred = prg->predicates[i]->pred;
@@ -2745,6 +2800,7 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 			}
 		}
 
+		// Now inline everything that has PREDF_MAY_INLINE
 		for(i = 0; i < prg->npredicate; i++) {
 			pred = prg->predicates[i]->pred;
 			for(j = 0; j < pred->nclause; j++) {
@@ -2753,6 +2809,8 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		}
 	}
 
+	// Any non-dynamic, non-built-in predicate with no clauses
+	// is guaranteed to fail
 	for(i = 0; i < prg->npredicate; i++) {
 		predname = prg->predicates[i];
 		pred = predname->pred;
@@ -2764,6 +2822,7 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		}
 	}
 
+	// Eliminate all clauses that are guaranteed to fail
 	do {
 		flag = 0;
 		for(i = 0; i < prg->npredicate; i++) {
@@ -2799,6 +2858,10 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	}
 	build_reverse_wordmaps(prg);
 
+	// Search for clauses that are guaranteed to succeed. (This can
+	// only be true if all arguments are distinct variables.) If
+	// found, flag the whole predicate as "always succeeds", and
+	// delete all following clauses (unless used in a multi-query).
 	do {
 		flag = 0;
 		for(i = 0; i < prg->npredicate; i++) {
@@ -2839,6 +2902,7 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		}
 	} while(flag);
 
+	// Flag any predicates that contain (stop)
 	do {
 		flag = 0;
 		for(i = 0; i < prg->npredicate; i++) {
@@ -2858,6 +2922,7 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 		}
 	} while(flag);
 
+	// Announce all macros (access predicates)
 	if(verbose >= 3) {
 		for(i = 0; i < prg->npredicate; i++) {
 			if(!prg->predicates[i]->special
@@ -2868,12 +2933,14 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	}
 
 #if 0
+	// Announce all objects
 	for(i = 0; i < prg->nworldobj; i++) {
 		printf("%5d %s\n", i + 1, prg->worldobjnames[i]->name);
 	}
 #endif
 
 #if 0
+	// Announce all dynamic predicates
 	for(i = 0; i < npredicate; i++) {
 		predname = predicates[i];
 		if(predname->builtin != BI_HASPARENT) {
@@ -2891,6 +2958,7 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 #endif
 
 #if 0
+	// Announce how each predicate is queried (simple or multi)
 	for(i = 0; i < npredicate; i++) {
 		predname = predicates[i];
 		if(!predname->special) {
@@ -2902,6 +2970,7 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	}
 #endif
 
+	// Set a flag on the whole program if (trace on) is reachable
 	if(find_builtin(prg, BI_TRACE_ON)->pred->flags & PREDF_INVOKED) {
 		prg->optflags &= ~OPTF_NO_TRACE;
 	}
@@ -2911,6 +2980,9 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	comp_program(prg);
 	comp_cleanup();
 
+	// Handle (style class $)
+	// Most of this code involves setting various style flags for Z-machine
+	// and debugger, which can do some styling but not full CSS
 	for(i = 0; i < prg->nboxclass; i++) {
 		struct boxclass *bc = &prg->boxclasses[i];
 		char *css = decode_metadata_str(BI_STYLEDEF, bc->class, prg, &lexer.temp_arena, "style class", lexer.lib_file);
@@ -3084,6 +3156,9 @@ int frontend(struct program *prg, int nfile, char **fname, dictmap_callback_t di
 	success = 1;
 	init_evalstate(&es, prg);
 	//es.trace = 1;
+	
+	// Fully static predicates on single objects can be converted
+	// into "fixed flags", using Z-machine attributes for efficiency
 	for(i = 0; i < prg->npredicate; i++) {
 		predname = prg->predicates[i];
 		free(predname->fixedvalues);
