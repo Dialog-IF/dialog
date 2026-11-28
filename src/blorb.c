@@ -58,6 +58,14 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 	uint32_t read;
 	uint8_t *buf;
 
+	const uint8_t png_magic[8] = {137, 'P', 'N', 'G', 13, 10, 26, 10};
+	const uint8_t jpeg_magic1[4] = {0xff, 0xd8, 0xff, 0xe0}; // JPEG doesn't actually have a magic number, but the vast, _vast_ majority of JPEG files start with these four bytes, then two other bytes, then the next four
+	const uint8_t jpeg_magic2[4] = {'J', 'F', 'I', 'F'};
+	const uint8_t form_magic[4] = {'F', 'O', 'R', 'M'};
+	const uint8_t aiff_magic[4] = {'A', 'I', 'F', 'F'};
+	const uint8_t ogg_magic[4] = {'O', 'g', 'g', 'S'}; // Technically this only confirms Ogg, not Ogg Vorbis, but other Ogg data is rare and confirming Vorbis is harder
+	const uint8_t mp3_magic[3] = {'I', 'D', '3'}; // MP3 likewise lacks a magic number; we test for ID3 tags and also for common two-byte file starts without ID3 tags
+
 	f = fopen(path, "rb");
 	if(!f) {
 		report(LVL_ERR, 0, "Failed to open \"%s\": %s", path, strerror(errno));
@@ -85,7 +93,6 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 	
 	// Now we have our buffer; it's time to figure out the file type
 	// Use the most accurate checks first (the ones that check the most bytes)
-	const uint8_t png_magic[8] = {137, 'P', 'N', 'G', 13, 10, 26, 10};
 	if(*size >= 0x18 && !memcmp(buf, png_magic, 8)) {
 		*type = RES_PNG;
 		if(is_cover) { // Also need its dimensions
@@ -100,11 +107,7 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 				(buf[0x16] <<  8) |
 				(buf[0x17] <<  0);
 		}
-	}
-	
-	const uint8_t jpeg_magic1[4] = {0xff, 0xd8, 0xff, 0xe0}; // JPEG doesn't actually have a magic number, but the vast, _vast_ majority of JPEG files start with these four bytes, then two other bytes, then the next four
-	const uint8_t jpeg_magic2[4] = {'J', 'F', 'I', 'F'};
-	if(*size >= 12 && !memcmp(buf, jpeg_magic1, 4) && !memcmp(buf+6, jpeg_magic2, 4)) {
+	} else if(*size >= 12 && !memcmp(buf, jpeg_magic1, 4) && !memcmp(buf+6, jpeg_magic2, 4)) {
 		*type = RES_JPEG;
 		if(is_cover) { // Also need its dimensions
 			uint32_t pos = 4; // Position in the file: right after the first magic numbers
@@ -113,7 +116,7 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 				block = (buf[pos] << 8) | buf[pos+1]; // 16-bit block length
 				pos += block; // Skip this block (the first one will never have the image size in it)
 				if(pos+9 >= *size || buf[pos] != 0xff) {
-					report(LVL_ERR, 0, "File %s appears to be a JPEG, but is malformed", path);
+					report(LVL_ERR, 0, "Cover art %s appears to be a JPEG, but cannot be parsed", path);
 					exit(1); // File was recognized as JPEG, but is malformed (no start-of-frame block)
 				}
 				if(buf[pos+1] == 0xc0 || buf[pos+1] == 0xc2) { // "Start of frame" block contains the image size: [ffc0] [16-bit block length] [8-bit precision] [16-bit x] [16-bit y]
@@ -125,27 +128,19 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 			coverh = (buf[pos+5] << 8) | buf[pos+6]; // These are in the opposite order the spec suggests, and I don't understand why
 			coverw = (buf[pos+7] << 8) | buf[pos+8];
 		}
-	}
-	
-	const uint8_t form_magic[4] = {'F', 'O', 'R', 'M'};
-	const uint8_t aiff_magic[4] = {'A', 'I', 'F', 'F'};
-	if(*size >= 12 && !memcmp(buf, form_magic, 4) && !memcmp(buf+8, aiff_magic, 4)) {
+	} else if(*size >= 12 && !memcmp(buf, form_magic, 4) && !memcmp(buf+8, aiff_magic, 4)) {
 		*type = RES_AIFF;
-	}
-	
-	const uint8_t ogg_magic[4] = {'O', 'g', 'g', 'S'}; // Technically this only confirms Ogg, not Ogg Vorbis, but other Ogg data is rare and confirming Vorbis is harder
-	if(*size >= 4 && !memcmp(buf, ogg_magic, 4)) {
+	} else if(*size >= 4 && !memcmp(buf, ogg_magic, 4)) {
 		*type = RES_OGG;
-	}
-	
-	const uint8_t mp3_magic[3] = {'I', 'D', '3'};
-	if(*size >= 3 && (
+	} else if(*size >= 3 && (
 		!memcmp(buf, mp3_magic, 3) ||
 		(buf[0] == 0xff && (
 			buf[1] == 0xfb || buf[1] == 0xf3 || buf[1] == 0xf2
 		))
 	)) {
 		*type = RES_MP3;
+	} else {
+		*type = RES_NONE; // Not a resource that can go in a blorb, so don't worry about it
 	}
 }
 
