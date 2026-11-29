@@ -474,6 +474,7 @@ struct program {
 #define OPTF_NO_LINKS		0x00000020
 #define OPTF_NO_LOG		0x00000040
 #define OPTF_INLINE		0x00000080
+#define OPTF_NO_RESOURCES	0x00000100 // For Z-machine without a blorb
 
 typedef void (*word_visitor_t)(struct word *);
 
