@@ -455,94 +455,6 @@ static void put_blorb_resource(struct blorb_resource *res, FILE *f) {
 	}
 }
 
-// This function handles the logistics of opening and loading the file itself from disk
-uint8_t *loadfile(char *fname, uint32_t *fsize) {
-	FILE *f;
-	struct stat st;
-	uint32_t size, read;
-	uint8_t *buf;
-	
-	f = fopen(fname, "rb");
-	if(!f) {
-		report(LVL_ERR, 0, "Failed to open \"%s\": %s", fname, strerror(errno));
-		exit(1);
-	}
-
-	if(fstat(fileno(f), &st)) {
-		report(LVL_ERR, 0, "Failed to obtain file size for \"%s\": %s", fname, strerror(errno));
-		exit(1);
-	}
-	if(st.st_size > 0x1000000UL) {
-		report(LVL_ERR, 0, "Image file %s is too large: %lu bytes (maximum is %lu)", fname, st.st_size, 0x1000000UL);
-		exit(1);
-	}
-	
-	size = (uint32_t) st.st_size;
-	buf = malloc(size);
-	read = fread(buf, size, 1, f);
-	fclose(f);
-	
-	if(read != 1) {
-		report(LVL_ERR, 0, "Failed to read data from image file %s", fname);
-		exit(1);
-	}
-	
-	if(size < 10) {
-		report(LVL_ERR, 0, "Image file %s is too small and likely corrupt: %d bytes", fname, size);
-		exit(1);
-	}
-	
-	*fsize = size;
-	return buf;
-}
-// The following functions then handle different formats it could be in
-int is_png(uint8_t *buf, uint32_t p_size, int *p_width, int *p_height) { // On success, loads values into p_width and p_height, and returns 0; on failure, returns 1
-	uint8_t magic[8] = {137, 'P', 'N', 'G', 13, 10, 26, 10};
-	
-	if(memcmp(buf, magic, 8) || p_size < 0x18) { // Not a valid PNG file
-		return 1;
-	}
-	
-	*p_width =
-		(buf[0x10] << 24) |
-		(buf[0x11] << 16) |
-		(buf[0x12] << 8) |
-		(buf[0x13] << 0);
-	*p_height =
-		(buf[0x14] << 24) |
-		(buf[0x15] << 16) |
-		(buf[0x16] << 8) |
-		(buf[0x17] << 0);
-	
-	return 0;
-}
-int is_jpeg(uint8_t *buf, uint32_t p_size, int *p_width, int *p_height) { // Same interface as above - see https://web.archive.org/web/20131016210645/http://www.64lines.com/jpeg-width-height for explanations
-	uint8_t magic1[4] = {0xff, 0xd8, 0xff, 0xe0}; // JPEG doesn't actually have a magic number, but the vast, _vast_ majority of JPEG files start with these four bytes, then two other bytes, then the next four
-	uint8_t magic2[4] = {'J', 'F', 'I', 'F'};
-	
-	if(p_size < 12 || memcmp(buf, magic1, 4) || memcmp(buf+6, magic2, 4)) { // Not a JPEG file
-		return 1;
-	}
-	
-	uint32_t pos = 4; // Position in the file: right after the first magic numbers
-	int block;
-	for(;;) {
-		block = (buf[pos] << 8) | buf[pos+1]; // 16-bit block length
-		pos += block; // Skip this block (the first one will never have the image size in it)
-		if(pos+9 >= p_size || buf[pos] != 0xff) {
-			return 2; // File was recognized as JPEG, but is malformed (no start-of-frame block)
-		}
-		if(buf[pos+1] == 0xc0 || buf[pos+1] == 0xc2) { // "Start of frame" block contains the image size: [ffc0] [16-bit block length] [8-bit precision] [16-bit x] [16-bit y]
-			break;
-		}
-		pos += 2; // Skip this block marker, it's not the one we want
-	}
-	
-	*p_height = (buf[pos+5] << 8) | buf[pos+6]; // These are in the opposite order the spec suggests, and I don't understand why
-	*p_width = (buf[pos+7] << 8) | buf[pos+8];
-	return 0;
-}
-
 void emit_blorb(
 	char *fname,
 	uint8_t *zimage,
@@ -553,12 +465,6 @@ void emit_blorb(
 	char *coveralt)
 {
 	FILE *f;
-	int nres;
-	uint32_t imgsize;
-	int imgwidth = 0, imgheight = 0;
-	uint8_t *imgdata = 0;
-	int imgformat = RES_NONE;
-	int status;
 	struct blorb_resource *exec;
 
 	exec = add_resource(); // 0: Executable
@@ -571,23 +477,6 @@ void emit_blorb(
 		add_resource_from_path(coverfname, coveralt, 1); // 1: Cover
 	} else if(coveralt) {
 		report(LVL_WARN, 0, "Ignoring cover alt text since no cover image was given.");
-	}
-
-	if(coverfname) {
-		imgdata = loadfile(coverfname, &imgsize);
-		if(!(status = is_png(imgdata, imgsize, &imgwidth, &imgheight))) {
-			imgformat = RES_PNG;
-		} else if(!(status = is_jpeg(imgdata, imgsize, &imgwidth, &imgheight))) {
-			imgformat = RES_JPEG;
-		} else if(status == 2) { // Malformed file code
-			report(LVL_ERR, 0, "Cover image %s appears to be in JPEG format, but contents are malformed", coverfname);
-			exit(1);
-		} else {
-			report(LVL_ERR, 0, "Cover image %s is not in PNG or JPEG format", coverfname);
-			exit(1);
-		}
-	} else if(coveralt) {
-		report(LVL_WARN, 0, "Ignoring alt-text since no cover image filename was given.");
 	}
 
 	build_ifiction(prg, coveralt, zver);
@@ -642,7 +531,7 @@ void emit_blorb(
 		counter += strlen(blorb_resource[i].alt); // altaltaltalt....
 	}
 	alt_size = counter - alt_size;
-	counter = (counter + 1) & ~1; // End on a word boundary
+	counter = (counter + 1) & ~1; // Total size must be even
 	uint32_t total_size = counter;
 	
 	put4cc("FORM", f);
@@ -707,52 +596,6 @@ void emit_blorb(
 	actual = ftell(f);
 	report(LVL_WARN, 0, "End of file: should be at %ld, actually at %ld",
 		total_size, actual);
-
-/*	nres = 1 + !!imgdata;
-
-	fwrite("FORM", 4, 1, f);
-	put32(
-		4 +
-		8 + 4 + 12 * nres +
-		8 + ((zlength + 1) & ~1) +
-		(imgdata?
-			8 + 4 +
-			8 + ((imgsize + 1) & ~1) : 0) +
-		8 + ((strpos + 1) & ~1), f);
-	fwrite("IFRS", 4, 1, f);
-
-	fwrite("RIdx", 4, 1, f);
-	put32(4 + 12 * nres, f);
-	put32(nres, f);
-	fwrite("Exec", 4, 1, f);
-	put32(0, f);
-	put32(12 + 8 + 4 + 12 * nres, f);
-	if(imgdata) {
-		fwrite("Pict", 4, 1, f);
-		put32(1, f);
-		put32(12 + 8 + 4 + 12 * nres + 8 + ((zlength + 1) & ~1) + 8 + 4, f);
-	}
-
-	fwrite("ZCOD", 4, 1, f);
-	put32(((zlength + 1) & ~1), f);
-	fwrite(zimage, zlength, 1, f);
-	if(zlength & 1) fputc(0, f);
-
-	if(imgdata) {
-		fwrite("Fspc", 4, 1, f);
-		put32(4, f);
-		put32(1, f);
-
-		fwrite((imgformat == RES_PNG ? "PNG " : "JPEG"), 4, 1, f);
-		put32(imgsize, f);
-		fwrite(imgdata, imgsize, 1, f);
-		if(imgsize & 1) fputc(0, f);
-	}
-
-	fwrite("IFmd", 4, 1, f);
-	put32(strpos, f);
-	fwrite(strbuf, strpos, 1, f);
-	if(strpos & 1) fputc(0, f);	*/
 
 	fclose(f);
 }
