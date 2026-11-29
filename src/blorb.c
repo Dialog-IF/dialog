@@ -25,8 +25,8 @@ enum {
 
 struct blorb_resource {
 	uint32_t size; // How big this file is
-	uint32_t offset; // Where in the blorb it begins
-	uint32_t altoffset; // Where in the blorb its alt text begins
+	uint32_t offset; // Where in the blorb it begins (for debugging)
+	uint32_t altoffset; // Where in the blorb its alt text begins (for debugging)
 	int16_t type; // FILE_*
 	int16_t id; // 0 executable, 1 cover, 3+ Dialog resources
 	// (For historical reasons, the SOUND_EFFECT opcode can only play
@@ -45,6 +45,20 @@ static int covertype;
 
 static char *strbuf; // For building the ifiction record
 static int strsize, strpos;
+
+static int z_usage(int type) { // ZFILE_* in ast.h
+	switch(type) {
+		case RES_PNG:
+		case RES_JPEG:
+			return ZFILE_IMAGE;
+		case RES_MP3:
+		case RES_OGG:
+		case RES_AIFF:
+			return ZFILE_SOUND;
+		default:
+			return ZFILE_UNKNOWN;
+	}
+}
 
 static const char* usage_4cc(int type) {
 	switch(type) {
@@ -118,7 +132,7 @@ static struct blorb_resource* add_resource() {
 }
 
 // Stat a file to get its size, then look for magic numbers
-static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
+static void analyse_file(char *path, int *type, uint32_t *size, int is_cover) {
 	FILE *f;
 	struct stat st;
 	uint32_t read;
@@ -214,13 +228,15 @@ static void analyze_file(char *path, int *type, uint32_t *size, int is_cover) {
 	}
 }
 
-static void add_resource_from_path(char *path, char *alt, int id) {
+static int add_resource_from_path(char *path, char *alt, int id) {
 	uint32_t size;
 	int type;
 	
-	if(!path) return; // http, https, and mailto resources have no paths
-	analyze_file(path, &type, &size, id==1);
-	if(type == RES_NONE) return; // Not something that can be put in a blorb
+	if(!path) return RES_NONE; // http, https, and mailto resources have no paths
+	analyse_file(path, &type, &size, id==1);
+	if(type == RES_NONE) return RES_NONE; // Not something that can be put in a blorb
+	
+	report(LVL_INFO, 0, "Adding resource %s to the blorb", path);
 	
 	struct blorb_resource *res = add_resource();
 	res->path = path;
@@ -228,6 +244,8 @@ static void add_resource_from_path(char *path, char *alt, int id) {
 	res->id = id;
 	res->size = size;
 	res->type = type;
+	
+	return type;
 }
 
 static void addstr(char *str) {
@@ -408,6 +426,7 @@ static void build_ifiction(struct program *prg, char *coveralt, int zver) {
 	addstr("</ifindex>\n");
 }
 
+// Most of our file manipulation will be done through these conveniences
 static void put32(uint32_t x, FILE *f) {
 	fputc((x >> 24) & 0xff, f);
 	fputc((x >> 16) & 0xff, f);
@@ -455,6 +474,44 @@ static void put_blorb_resource(struct blorb_resource *res, FILE *f) {
 	}
 }
 
+// Runs through all the extresources in the program and tests if each one
+// can be blorbed, and what meaning it has if so. The result is stored in
+// each extresource's z_usage field.
+void check_blorbable_resources(struct program *prg, char *resdir) {
+	int i, type;
+	uint32_t len;
+	char *path;
+	char *pathbuf = 0;
+	
+	for(i = 0; i < prg->nresource; i++) {
+		if(!prg->resources[i].path) continue; // nonlocal resource
+		
+		if(resdir
+		&& prg->resources[i].path[0] != '/'
+		&& prg->resources[i].path[0] != '\\'
+		&& !strchr(prg->resources[i].path, ':')) {
+			// 1 for the slash, 1 for the terminator
+			len = strlen(resdir) + 1 + strlen(prg->resources[i].path) + 1;
+			pathbuf = malloc(len);
+			// Note: this memory is never freed! The path will be needed
+			// until the blorb is emitted, at which point the program
+			// exits. So there's no good place to free it before that.
+			snprintf(pathbuf, len, "%s/%s", resdir, prg->resources[i].path);
+			path = pathbuf;
+		} else {
+			path = prg->resources[i].path;
+		}
+		
+		// Offset by 3 because that's the lowest resource number the game
+		// can use (due to historical baggage in SOUND_EFFECT). Resource
+		// 0 is the executable and 1 is the cover (if any), which do not
+		// come through this function.
+		type = add_resource_from_path(path, prg->resources[i].alt, i+3);
+		prg->resources[i].z_usage = z_usage(type);
+	}
+}
+
+// Make the blorb itself!
 void emit_blorb(
 	char *fname,
 	uint8_t *zimage,
@@ -466,6 +523,8 @@ void emit_blorb(
 {
 	FILE *f;
 	struct blorb_resource *exec;
+	int i, has_alt = 0; // How many of the resources have alt text?
+	uint32_t counter, alt_size, total_size, altlen;
 
 	exec = add_resource(); // 0: Executable
 	exec->size = zlength;
@@ -501,38 +560,36 @@ void emit_blorb(
 			// ...
 	// (note: chunk/form size never includes 8-byte header)
 	
-	uint32_t counter = 0;
+	counter = 0;
 	counter += 12; // FORM size IFRS
 	counter += 12; // RIdx size nres
-	for(int i=0; i<n_blorb_resource; i++) {
+	for(i=0; i<n_blorb_resource; i++) {
 		counter += 12; // usge indx offs
 	}
-	for(int i=0; i<n_blorb_resource; i++) {
+	for(i=0; i<n_blorb_resource; i++) {
 		blorb_resource[i].offset = counter;
-		report(LVL_WARN, 0, "Resource %d is at %ld",
-				blorb_resource[i].id, counter);
+		// These offset (and altoffset) values are not currently used.
+		// But they were useful in debugging the blorb-maker, and may
+		// be useful for such again.
 		counter += blorb_resource_size(blorb_resource+i);
 		// type size datadatadata....
 	}
-	uint32_t fspc = counter;
 	if(coverfname) {
 		counter += 12; // Fspc 0004 0001
 	}
-	uint32_t ifmd = counter;
 	counter += 8; // IFmd size
 	counter += (strpos + 1) & ~1; // datadatadata....
-	int has_alt = 0; // How many of the resources have alt text?
-	uint32_t alt_size = counter;
+	alt_size = counter; // Start of alt chunk
 	for(int i=0; i<n_blorb_resource; i++) {
 		if(!blorb_resource[i].alt) continue;
 		if(has_alt++ == 0) counter += 12; // RDes size nres
-		blorb_resource[i].altoffset = counter;
+		blorb_resource[i].altoffset = counter; // see .offset above
 		counter += 12; // usge indx alen
 		counter += strlen(blorb_resource[i].alt); // altaltaltalt....
 	}
 	alt_size = counter - alt_size;
 	counter = (counter + 1) & ~1; // Total size must be even
-	uint32_t total_size = counter;
+	total_size = counter;
 	
 	put4cc("FORM", f);
 	put32(total_size - 8, f);
@@ -544,31 +601,22 @@ void emit_blorb(
 	report(LVL_WARN, 0, "RIdx size: %ld", 12 * n_blorb_resource + 4);
 	put32(n_blorb_resource, f);
 	
-	for(int i=0; i<n_blorb_resource; i++) { // usge indx offs
+	for(i=0; i<n_blorb_resource; i++) { // usge indx offs
 		put4cc(usage_4cc(blorb_resource[i].type), f);
 		put32(blorb_resource[i].id, f);
 		put32(blorb_resource[i].offset, f);
 	}
 	
-	for(int i=0; i<n_blorb_resource; i++) {
-		uint32_t actual = ftell(f);
-		report(LVL_WARN, 0, "Resource %d: should be at %ld, actually at %ld",
-			blorb_resource[i].id, blorb_resource[i].offset, actual);
+	for(i=0; i<n_blorb_resource; i++) {
 		put_blorb_resource(blorb_resource+i, f);
 	}
-	
-	uint32_t actual = ftell(f);
-	report(LVL_WARN, 0, "Frontispiece: should be at %ld, actually at %ld",
-		fspc, actual);
+
 	if(coverfname) {
 		put4cc("Fspc", f);
 		put32(4, f);
 		put32(1, f);
 	}
-	
-	actual = ftell(f);
-	report(LVL_WARN, 0, "Metadata: should be at %ld, actually at %ld",
-		ifmd, actual);
+
 	put4cc("IFmd", f);
 	put32(strpos, f);
 	fwrite(strbuf, strpos, 1, f);
@@ -579,23 +627,16 @@ void emit_blorb(
 		put32(alt_size - 8, f);
 		put32(has_alt, f);
 		
-		for(int i=0; i<n_blorb_resource; i++) {
+		for(i=0; i<n_blorb_resource; i++) {
 			if(!blorb_resource[i].alt) continue;
-			uint32_t actual = ftell(f);
-			report(LVL_WARN, 0, "Resource %d alt text: should be at %ld, actually at %ld",
-				blorb_resource[i].id, blorb_resource[i].altoffset, actual);
 			put4cc(usage_4cc(blorb_resource[i].type), f);
 			put32(blorb_resource[i].id, f);
-			uint32_t altlen = strlen(blorb_resource[i].alt);
+			altlen = strlen(blorb_resource[i].alt);
 			put32(altlen, f);
 			fwrite(blorb_resource[i].alt, altlen, 1, f);
 		}
 	}
 	putpad(alt_size, f);
-	
-	actual = ftell(f);
-	report(LVL_WARN, 0, "End of file: should be at %ld, actually at %ld",
-		total_size, actual);
 
 	fclose(f);
 }

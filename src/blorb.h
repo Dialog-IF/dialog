@@ -7,3 +7,5 @@ void emit_blorb(
 	int zver,
 	char *coverfname,
 	char *coveralt);
+
+void check_blorbable_resources(struct program *prg, char *resdir);
