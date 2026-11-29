@@ -139,11 +139,10 @@ static void analyse_file(char *path, int *type, uint32_t *size, int is_cover) {
 	uint8_t *buf;
 
 	const uint8_t png_magic[8] = {137, 'P', 'N', 'G', 13, 10, 26, 10};
-	const uint8_t jpeg_magic1[4] = {0xff, 0xd8, 0xff, 0xe0}; // JPEG doesn't actually have a magic number, but the vast, _vast_ majority of JPEG files start with these four bytes, then two other bytes, then the next four
-	const uint8_t jpeg_magic2[4] = {'J', 'F', 'I', 'F'};
 	const uint8_t form_magic[4] = {'F', 'O', 'R', 'M'};
 	const uint8_t aiff_magic[4] = {'A', 'I', 'F', 'F'};
 	const uint8_t ogg_magic[4] = {'O', 'g', 'g', 'S'}; // Technically this only confirms Ogg, not Ogg Vorbis, but other Ogg data is rare and confirming Vorbis is harder
+	const uint8_t jpeg_magic[3] = {0xff, 0xd8, 0xff};
 	const uint8_t mp3_magic[3] = {'I', 'D', '3'}; // MP3 likewise lacks a magic number; we test for ID3 tags and also for common two-byte file starts without ID3 tags
 
 	static const uint32_t max_file_size = 0x1000000UL;
@@ -190,7 +189,11 @@ static void analyse_file(char *path, int *type, uint32_t *size, int is_cover) {
 				(buf[0x16] <<  8) |
 				(buf[0x17] <<  0);
 		}
-	} else if(*size >= 12 && !memcmp(buf, jpeg_magic1, 4) && !memcmp(buf+6, jpeg_magic2, 4)) {
+	} else if(*size >= 12 && !memcmp(buf, form_magic, 4) && !memcmp(buf+8, aiff_magic, 4)) {
+		*type = RES_AIFF;
+	} else if(*size >= 4 && !memcmp(buf, ogg_magic, 4)) {
+		*type = RES_OGG;
+	} else if(*size >= 4 && !memcmp(buf, jpeg_magic, 3)) {
 		*type = RES_JPEG;
 		if(is_cover) { // Also need its dimensions
 			covertype = RES_JPEG;
@@ -212,10 +215,6 @@ static void analyse_file(char *path, int *type, uint32_t *size, int is_cover) {
 			coverh = (buf[pos+5] << 8) | buf[pos+6]; // These are in the opposite order the spec suggests, and I don't understand why
 			coverw = (buf[pos+7] << 8) | buf[pos+8];
 		}
-	} else if(*size >= 12 && !memcmp(buf, form_magic, 4) && !memcmp(buf+8, aiff_magic, 4)) {
-		*type = RES_AIFF;
-	} else if(*size >= 4 && !memcmp(buf, ogg_magic, 4)) {
-		*type = RES_OGG;
 	} else if(*size >= 3 && (
 		!memcmp(buf, mp3_magic, 3) ||
 		(buf[0] == 0xff && (

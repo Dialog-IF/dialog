@@ -4513,7 +4513,8 @@ void backend_z(
 	int ltssize,
 	int strip,
 	struct program *prg,
-	struct arena *arena)
+	struct arena *arena,
+	char *resdir)
 {
 	int nglobal;
 	uint16_t addr_abbrevtable, addr_abbrevstr, addr_objtable, addr_globals, addr_static;
@@ -4548,7 +4549,13 @@ void backend_z(
 		zversion = 8;
 		packfactor = 8;
 	}
-	
+
+	if(!strcmp(format, "zblorb")) { // Must check the resources
+		check_blorbable_resources(prg, resdir);
+	} else {
+		prg->optflags |= OPTF_NO_RESOURCES;
+	}
+
 	for(i = 0; i < prg->nboxclass; i++) {
 		if(
 			(prg->boxclasses[i].color != COLOR_INHERIT && prg->boxclasses[i].color != COLOR_INITIAL)

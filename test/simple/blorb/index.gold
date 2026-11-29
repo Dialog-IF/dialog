@@ -1,3 +1,4 @@
-2 resources:
-  'Exec' 0: 'ZCOD' (5992 bytes, start 48)
-  'Pict' 1: 'PNG ' (15672 bytes, start 6048)
+3 resources:
+  'Pict' 3: 'JPEG' (608178 bytes, start 60)
+  'Exec' 0: 'ZCOD' (5992 bytes, start 608246)
+  'Pict' 1: 'PNG ' (15672 bytes, start 614246)
