@@ -1738,7 +1738,7 @@ static int zres_image_band_size(struct extresource *res) {
 	int result = 0;
 	do {
 		if(sscanf(current, " band : %d", &result) == 1) {
-			report(LVL_WARN, 0, "Resource %s has band size %d", res->path, result);
+			report(LVL_INFO, 0, "Image resource %s has band size %d", res->path, result);
 			return result;
 		}
 		current = strchr(current, ',');
@@ -1752,11 +1752,11 @@ static int zres_sound_loop(struct extresource *res) {
 	int tmp = 0;
 	do {
 		if(sscanf(current, " loop : false%n", &tmp) == 1) {
-			report(LVL_WARN, 0, "Resource %s has loop: false", res->path);
+			report(LVL_INFO, 0, "Sound resource %s has loop: false", res->path);
 			return 0;
 		} else if(sscanf(current, " loop%n", &tmp) == 1) {
 			// Any value that's not "false" is taken as true
-			report(LVL_WARN, 0, "Resource %s has loop: true", res->path);
+			report(LVL_INFO, 0, "Resource %s has loop: true", res->path);
 			return 1;
 		}
 		current = strchr(current, ',');
@@ -5292,7 +5292,7 @@ void backend_z(
 	zcore[0x0d] = addr_globals & 0xff;
 	zcore[0x0e] = addr_static >> 8;
 	zcore[0x0f] = addr_static & 0xff;
-	zcore[0x11] = 0x10 // flags2: need undo, maybe need color, image, sound
+	zcore[0x11] = (1<<4) // flags2: need undo, maybe need color/image/sound
 		| (need_images ? 1<<3 : 0)
 		| (need_colors ? 1<<6 : 0)
 		| (need_sounds ? 1<<7 : 0)

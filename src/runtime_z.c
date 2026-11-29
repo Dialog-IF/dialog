@@ -4163,7 +4163,7 @@ struct rtroutine rtroutines[] = {
 			{Z_CALL2N, {ROUTINE(R_ALTTEXT), VALUE(REG_LOCAL+0)}},
 			{Z_RFALSE},	*/
 			
-			// instructions now added at runtime instead
+			// instructions now added at compile-time instead
 			
 			{Z_END},
 		}
