@@ -4086,9 +4086,6 @@ struct rtroutine rtroutines[] = {
 			// 0 (param): resource id
 		(struct zinstr []) {
 			{Z_CALL2S, {ROUTINE(R_DEREF), VALUE(REG_LOCAL+0)}, REG_LOCAL+0},
-			{Z_PRINTLIT, {}, 0, 0, "Alt text "},
-			{Z_PRINTNUM, {VALUE(REG_LOCAL+0)}},
-			{Z_NEW_LINE},
 			// instructions added at compile-time
 			{Z_END},
 		}
@@ -4100,10 +4097,6 @@ struct rtroutine rtroutines[] = {
 			// Return 1 if we can embed it as an image, 2 if we can embed it as a sound, 0 if we can't embed it at all
 		(struct zinstr []) {
 			{Z_CALL2S, {ROUTINE(R_DEREF), VALUE(REG_LOCAL+0)}, REG_LOCAL+0},
-			{Z_PRINTLIT, {}, 0, 0, "Can embed "},
-			{Z_PRINTNUM, {VALUE(REG_LOCAL+0)}},
-			{Z_PRINTLIT, {}, 0, 0, "?"},
-			{Z_NEW_LINE},
 			// instructions added at compile-time
 			{Z_END},
 		}
@@ -4114,8 +4107,6 @@ struct rtroutine rtroutines[] = {
 			// 0 (param): resource id
 			// 1: temp
 		(struct zinstr []) {
-			{Z_PRINTLIT, {}, 0, 0, "Can embed image"},
-			{Z_NEW_LINE},
 			{Z_LOADB, {SMALL(0), SMALL(1)}, REG_LOCAL+1}, // Flags 1
 			{Z_TEST, {VALUE(REG_LOCAL+1), SMALL_OR_LARGE(1 << 1)}, 0, RTRUE}, // Test bit 1
 			{Z_RFALSE},
@@ -4128,8 +4119,6 @@ struct rtroutine rtroutines[] = {
 			// 0 (param): resource id
 			// 1: temp
 		(struct zinstr []) {
-			{Z_PRINTLIT, {}, 0, 0, "Can embed sound"},
-			{Z_NEW_LINE},
 			{Z_LOADW, {SMALL(0), SMALL(8)}, REG_LOCAL+1}, // Flags 2
 			{Z_TEST, {VALUE(REG_LOCAL+1), SMALL_OR_LARGE(1 << 7)}, 0, RTRUE}, // Test bit 7
 			{Z_RFALSE},
@@ -4144,7 +4133,7 @@ struct rtroutine rtroutines[] = {
 		(struct zinstr []) {
 			{Z_CALL2S, {ROUTINE(R_DEREF), VALUE(REG_LOCAL+0)}, REG_LOCAL+0},
 			
-			{Z_PRINTLIT, {}, 0, 0, "Try to embed "},
+	/*		{Z_PRINTLIT, {}, 0, 0, "Try to embed "},
 			{Z_PRINTNUM, {VALUE(REG_LOCAL+0)}},
 			{Z_NEW_LINE},
 			
@@ -4170,7 +4159,7 @@ struct rtroutine rtroutines[] = {
 			
 			{OP_LABEL(1)}, // Print alt text
 			{Z_CALL2N, {ROUTINE(R_ALTTEXT), VALUE(REG_LOCAL+0)}},
-			{Z_RFALSE},
+			{Z_RFALSE},	*/
 			{Z_END},
 		}
 	},
