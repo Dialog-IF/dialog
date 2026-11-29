@@ -380,6 +380,7 @@ xref:lang:control.adoc#stoppable[`(stoppable)`] (special syntax) +
 xref:lang:control.adoc#select-var[`(stopping)`] (special syntax) +
 xref:lang:beyondprg.adoc#metadata[`(story author)`] +
 xref:lang:beyondprg.adoc#metadata[`(story blurb)`] +
+xref:lang:beyondprg.adoc#metadata[`(story genre)`] +
 xref:lang:beyondprg.adoc#metadata[`(story ifid)`] +
 xref:lang:beyondprg.adoc#metadata[`(story noun)`] +
 xref:lang:beyondprg.adoc#metadata[`(story release $)`] +

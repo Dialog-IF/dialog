@@ -52,6 +52,11 @@ Put a brief, selling description of the story here.
 
 The default story noun is “An interactive fiction”.
 
+(story genre)::
+
+The genre of the story, e.g. "Fantasy" or "Science Fiction".
+https://babel.ifarchive.org/babel.html#genre[Read more].
+
 (story release $)::
 
 Specify the release number in the parameter; the rule body should be empty.

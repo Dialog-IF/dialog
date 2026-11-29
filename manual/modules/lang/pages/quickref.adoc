@@ -614,6 +614,10 @@ xref:beyondprg.adoc#metadata[(story blurb)]::
 
 Metadata: Defines the blurb for the story.
 
+xref:beyondprg.adoc#metadata[(story genre)]::
+
+Metadata: Defines the genre of the story.
+
 xref:beyondprg.adoc#metadata[(story ifid)]::
 
 Metadata: Defines the IFID of the story.

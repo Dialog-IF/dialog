@@ -59,6 +59,30 @@ void suggest_new_ifid(int level) {
 	}
 }
 
+static void check_story_genre(const char *genre) {
+	// Genres copied from https://babel.ifarchive.org/babel.html#genre
+	static const char *const valid_genres[] = {
+		"Children's Fiction", "Collegiate Fiction", "Comedy", "Erotica", "Fairy Tale",
+		"Fantasy", "Fiction", "Historical", "Horror", "Mystery", "Non-Fiction", "Other",
+		"Religious Fiction", "Romance", "Science Fiction", "Surreal", "Western"
+	};
+	static const int valid_genres_count = sizeof(valid_genres) / sizeof(*valid_genres);
+	int i;
+
+	if(!genre) return;
+	for(i = 0; i < valid_genres_count; i++) {
+		if(!strcmp(genre, valid_genres[i])) {
+			return;
+		}
+	}
+
+	report(LVL_WARN, 0, "Story genre is \"%s\". You are encouraged (but not "
+		"required) to use one of the following genres: Children's Fiction, "
+		"Collegiate Fiction, Comedy, Erotica, Fairy Tale, Fantasy, Fiction, "
+		"Historical, Horror, Mystery, Non-Fiction, Other, Religious Fiction, "
+		"Romance, Science Fiction, Surreal, or Western.", genre);
+}
+
 static int multiple_definitions_outside_library(struct program *prg, struct predicate *pred) {
 	// Duplicates some of the logic of decode_metadata_str in frontend.c - TODO consolidate
 	int i, nfound=0, nlib=0;
@@ -346,6 +370,8 @@ int main(int argc, char **argv) {
 		prg->meta_noun = "An Interactive Fiction";
 	}
 	prg->meta_blurb = decode_metadata_str(BI_STORY_BLURB, 0, prg, &prg->arena, "story blurb", prg->lib_file);
+	prg->meta_genre = decode_metadata_str(BI_STORY_GENRE, 0, prg, &prg->arena, "story genre", prg->lib_file);
+	check_story_genre(prg->meta_genre);
 
 	predname = find_builtin(prg, BI_STORY_RELEASE);
 	if(predname && (pred = predname->pred)->nclause) {

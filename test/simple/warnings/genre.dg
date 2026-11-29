@@ -1,0 +1,9 @@
+(story ifid) 6213B9A9-635C-489F-93F9-BAB312FD6CB4
+(story genre) dummy
+
+#player
+#room
+
+(current player #player)
+(#player is #in #room)
+(room #room)

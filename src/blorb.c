@@ -348,6 +348,11 @@ static void build_ifiction(struct program *prg, char *coveralt, int zver) {
 		addstr("</headline>\n");
 	}
 	addstr("      <group>Dialog</group>\n");
+	if(prg->meta_genre) {
+		addstr("      <genre>");
+		addstr_escape(prg->meta_genre, 0);
+		addstr("</genre>\n");
+	}
 	if(prg->meta_blurb) {
 		addstr("      <description>");
 		addstr_escape(prg->meta_blurb, 1);

@@ -170,6 +170,7 @@ struct builtinspec {
 	{BI_STORY_AUTHOR,	PREDNF_DEFINABLE_BI, 0,		2,	{"story", "author"}},
 	{BI_STORY_NOUN,		PREDNF_DEFINABLE_BI, 0,		2,	{"story", "noun"}},
 	{BI_STORY_BLURB,	PREDNF_DEFINABLE_BI, 0,		2,	{"story", "blurb"}},
+	{BI_STORY_GENRE,	PREDNF_DEFINABLE_BI, 0,		2,	{"story", "genre"}},
 	{BI_STORY_RELEASE,	PREDNF_DEFINABLE_BI, 0,		3,	{"story", "release", 0}},
 	{BI_STYLEDEF,		PREDNF_DEFINABLE_BI, 0,		3,	{"style", "class", 0}},
 	{BI_ENDINGS,		PREDNF_DEFINABLE_BI, 0,		3,	{"removable", "word", "endings"}},

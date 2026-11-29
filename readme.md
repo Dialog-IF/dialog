@@ -76,6 +76,8 @@ This version of Dialog now requires version 1.1 of the Å-machine.
 
 		Compiler: improved dictionary word matching accuracy.
 
+		Compiler: support for setting story genre in bibliographic data.
+
 		Compiler: improved ordering of strings in WRIT chunk, which
 		improves performance on slow platforms like 6502.
 
