@@ -4076,6 +4076,8 @@ struct rtroutine rtroutines[] = {
 			{Z_JE, {VALUE(REG_LOCAL+0), SMALL(1)}, 0, RFALSE}, // If we only cleared the status bar, don't change REG_SPACE
 			{Z_STORE, {SMALL(REG_SPACE), SMALL(SPC_LINE)}},
 			{Z_CALL1N, {ROUTINE(R_RESET_STYLE)}},
+			{Z_JNE, {VALUE(REG_LOCAL+0), VALUE(REG_FFFF)}, 0, RFALSE}, // Don't clear the image unless we did a clear-all
+			{Z_CALL1N, {ROUTINE(R_CLEAR_IMAGE)}},
 			{Z_RFALSE},
 			{Z_END},
 		}
@@ -4172,7 +4174,19 @@ struct rtroutine rtroutines[] = {
 			// 0 (param): blorb resource id
 			// 1 (param): band size
 		(struct zinstr []) {
-	//		{Z_ARC_IMAGE, {VALUE(REG_LOCAL+0), VALUE(REG_LOCAL+1)}},
+			{Z_ARC_IMAGE, {VALUE(REG_LOCAL+0), VALUE(REG_LOCAL+1)}},
+			{Z_RFALSE},
+			{Z_END},
+		}
+	},
+	{
+		R_CLEAR_IMAGE, // Get rid of any active image
+		1,
+			// 0: temp
+		(struct zinstr []) {
+			{Z_CALL1S, {ROUTINE(R_CAN_EMBED_IMAGE)}, 0},
+			{Z_JZ, {VALUE(REG_LOCAL+0)}, 0, RFALSE},
+			{Z_CALL2N, {ROUTINE(R_EMBED_IMAGE_INT), SMALL(0)}}, // We don't technically need to pass a 0 at all, since that's the default value of missing arguments, but this makes it clearer what we're intending to do
 			{Z_RFALSE},
 			{Z_END},
 		}
