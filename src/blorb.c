@@ -46,7 +46,46 @@ static int covertype;
 static char *strbuf; // For building the ifiction record
 static int strsize, strpos;
 
+static const char* usage_4cc(int type) {
+	switch(type) {
+		case RES_EXEC:
+			return "Exec";
+		case RES_PNG:
+		case RES_JPEG:
+			return "Pict";
+		case RES_MP3:
+		case RES_OGG:
+		case RES_AIFF:
+			return "Snd ";
+		default:
+			report(LVL_ERR, 0, "Tried to embed a resource with no type");
+			exit(1);
+	}
+}
+
+static const char* type_4cc(int type) {
+	switch(type) {
+		case RES_EXEC:
+			return "ZCOD";
+		case RES_PNG:
+			return "PNG ";
+		case RES_JPEG:
+			return "JPEG";
+		case RES_MP3:
+			return "MP3 ";
+		case RES_OGG:
+			return "OGGV";
+		case RES_AIFF:
+			report(LVL_ERR, 0, "AIFF chunks have no 4cc");
+			exit(1);
+		default:
+			report(LVL_ERR, 0, "Tried to get a 4cc for a resource with no type");
+			exit(1);
+	}
+}
+
 static uint32_t blorb_resource_size(struct blorb_resource *res) {
+	// The actual size of the chunk, in bytes - INCLUDING the header
 	return (
 		res->size +
 		(res->type == RES_AIFF ? 0 : 8)
@@ -375,8 +414,45 @@ static void put32(uint32_t x, FILE *f) {
 	fputc((x >> 8) & 0xff, f);
 	fputc((x >> 0) & 0xff, f);
 }
-static void put4c(const char code[4], FILE *f) {
+static void put4cc(const char code[4], FILE *f) {
 	fwrite(code, 4, 1, f);
+}
+static void putpad(uint32_t size, FILE *f) { // Add a padding zero byte if needed
+	if(size & 1) fputc(0, f);
+}
+
+static void put_blorb_resource(struct blorb_resource *res, FILE *f) {
+	uint8_t *buf = NULL;
+	FILE *resfile = NULL;
+	uint32_t read;
+	
+	if(res->buf) { // This resource exists in memory already
+		buf = res->buf;
+	} else {
+		buf = malloc(res->size);
+		resfile = fopen(res->path, "rb");
+		if(!resfile) {
+			report(LVL_ERR, 0, "File %s was opened successfully once, but failed the second time. Something is very wrong.", res->path);
+			exit(1);
+		}
+		read = fread(buf, res->size, 1, resfile);
+		if(read != 1) {
+			report(LVL_ERR, 0, "File %s was read successfully once, but failed the second time. Something is very wrong.", res->path);
+			exit(1);
+		}
+		fclose(resfile);
+	}
+	
+	report(LVL_WARN, 0, "Resource %d size: %ld", res->id, res->size);
+	
+	if(res->type == RES_AIFF) { // It's already an IFF, it needs no processing
+		fwrite(buf, res->size, 1, f);
+	} else { // Everything else needs a 4cc and a size field
+		put4cc(type_4cc(res->type), f);
+		put32(res->size, f);
+		fwrite(buf, res->size, 1, f);
+		putpad(res->size, f);
+	}
 }
 
 // This function handles the logistics of opening and loading the file itself from disk
@@ -549,21 +625,90 @@ void emit_blorb(
 		counter += blorb_resource_size(blorb_resource+i);
 		// type size datadatadata....
 	}
-	counter += 12; // Fspc 0004 0001
+	uint32_t fspc = counter;
+	if(coverfname) {
+		counter += 12; // Fspc 0004 0001
+	}
+	uint32_t ifmd = counter;
 	counter += 8; // IFmd size
 	counter += (strpos + 1) & ~1; // datadatadata....
-	counter += 12; // RDes size nres
 	int has_alt = 0; // How many of the resources have alt text?
+	uint32_t alt_size = counter;
 	for(int i=0; i<n_blorb_resource; i++) {
 		if(!blorb_resource[i].alt) continue;
-		has_alt ++;
+		if(has_alt++ == 0) counter += 12; // RDes size nres
 		blorb_resource[i].altoffset = counter;
 		counter += 12; // usge indx alen
 		counter += strlen(blorb_resource[i].alt); // altaltaltalt....
 	}
+	alt_size = counter - alt_size;
+	counter = (counter + 1) & ~1; // End on a word boundary
 	uint32_t total_size = counter;
+	
+	put4cc("FORM", f);
+	put32(total_size - 8, f);
+	report(LVL_WARN, 0, "Total size: %ld", total_size-8);
+	put4cc("IFRS", f);
+	
+	put4cc("RIdx", f);
+	put32(12 * n_blorb_resource + 4, f); // 12 per record +4 for nres
+	report(LVL_WARN, 0, "RIdx size: %ld", 12 * n_blorb_resource + 4);
+	put32(n_blorb_resource, f);
+	
+	for(int i=0; i<n_blorb_resource; i++) { // usge indx offs
+		put4cc(usage_4cc(blorb_resource[i].type), f);
+		put32(blorb_resource[i].id, f);
+		put32(blorb_resource[i].offset, f);
+	}
+	
+	for(int i=0; i<n_blorb_resource; i++) {
+		uint32_t actual = ftell(f);
+		report(LVL_WARN, 0, "Resource %d: should be at %ld, actually at %ld",
+			blorb_resource[i].id, blorb_resource[i].offset, actual);
+		put_blorb_resource(blorb_resource+i, f);
+	}
+	
+	uint32_t actual = ftell(f);
+	report(LVL_WARN, 0, "Frontispiece: should be at %ld, actually at %ld",
+		fspc, actual);
+	if(coverfname) {
+		put4cc("Fspc", f);
+		put32(4, f);
+		put32(1, f);
+	}
+	
+	actual = ftell(f);
+	report(LVL_WARN, 0, "Metadata: should be at %ld, actually at %ld",
+		ifmd, actual);
+	put4cc("IFmd", f);
+	put32(strpos, f);
+	fwrite(strbuf, strpos, 1, f);
+	putpad(strpos, f);
+	
+	if(has_alt) {
+		put4cc("RDes", f);
+		put32(alt_size - 8, f);
+		put32(has_alt, f);
+		
+		for(int i=0; i<n_blorb_resource; i++) {
+			if(!blorb_resource[i].alt) continue;
+			uint32_t actual = ftell(f);
+			report(LVL_WARN, 0, "Resource %d alt text: should be at %ld, actually at %ld",
+				blorb_resource[i].id, blorb_resource[i].altoffset, actual);
+			put4cc(usage_4cc(blorb_resource[i].type), f);
+			put32(blorb_resource[i].id, f);
+			uint32_t altlen = strlen(blorb_resource[i].alt);
+			put32(altlen, f);
+			fwrite(blorb_resource[i].alt, altlen, 1, f);
+		}
+	}
+	putpad(alt_size, f);
+	
+	actual = ftell(f);
+	report(LVL_WARN, 0, "End of file: should be at %ld, actually at %ld",
+		total_size, actual);
 
-	nres = 1 + !!imgdata;
+/*	nres = 1 + !!imgdata;
 
 	fwrite("FORM", 4, 1, f);
 	put32(
@@ -607,7 +752,7 @@ void emit_blorb(
 	fwrite("IFmd", 4, 1, f);
 	put32(strpos, f);
 	fwrite(strbuf, strpos, 1, f);
-	if(strpos & 1) fputc(0, f);
+	if(strpos & 1) fputc(0, f);	*/
 
 	fclose(f);
 }
