@@ -3,7 +3,7 @@
 
 (library version)
 
-(define resource @starrynight) starrynight.jpg; Starry Night by Vincent van Gogh
+(define resource @starrynight) starrynight.jpg, band: 12; Starry Night by Vincent van Gogh
 (define resource @boing) boing.mp3; Boioioioing
 
 (story ifid) 20AC4DD0-2E25-4D72-BD64-92B0F877B56A

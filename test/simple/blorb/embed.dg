@@ -12,18 +12,24 @@
 	(embed resource @boing)
 	(par)
 	
-	(if) (interpreter can embed @starrynight) (then)
-		Starry Night is possible
+	(if) (interpreter can embed @dummy) (then)
+		Dummy image is possible
 	(else)
-		Starry Night is not supported
+		Dummy image is not supported
 	(endif)
 	(line)
-	(embed resource @starrynight)
+	(embed resource @dummy)
 	(par)
+	
+	(status bar @status) Status!
+	
+	(get key $)
+	(embed resource @starrynight)
 
 (library version)
 
 (define resource @starrynight) starrynight.jpg; Starry Night by Vincent van Gogh
 (define resource @boing) boing.mp3; Boioioioing
+(define resource @dummy) dummy.png, band: 12
 
 (story ifid) 20AC4DD0-2E25-4D72-BD64-92B0F877B56A
