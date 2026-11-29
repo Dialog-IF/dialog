@@ -4086,6 +4086,9 @@ struct rtroutine rtroutines[] = {
 			// 0 (param): resource id
 		(struct zinstr []) {
 			{Z_CALL2S, {ROUTINE(R_DEREF), VALUE(REG_LOCAL+0)}, REG_LOCAL+0},
+			{Z_PRINTLIT, {}, 0, 0, "Alt text "},
+			{Z_PRINTNUM, {VALUE(REG_LOCAL+0)}},
+			{Z_NEW_LINE},
 			// instructions added at compile-time
 			{Z_END},
 		}
@@ -4097,6 +4100,10 @@ struct rtroutine rtroutines[] = {
 			// Return 1 if we can embed it as an image, 2 if we can embed it as a sound, 0 if we can't embed it at all
 		(struct zinstr []) {
 			{Z_CALL2S, {ROUTINE(R_DEREF), VALUE(REG_LOCAL+0)}, REG_LOCAL+0},
+			{Z_PRINTLIT, {}, 0, 0, "Can embed "},
+			{Z_PRINTNUM, {VALUE(REG_LOCAL+0)}},
+			{Z_PRINTLIT, {}, 0, 0, "?"},
+			{Z_NEW_LINE},
 			// instructions added at compile-time
 			{Z_END},
 		}
@@ -4107,6 +4114,8 @@ struct rtroutine rtroutines[] = {
 			// 0 (param): resource id
 			// 1: temp
 		(struct zinstr []) {
+			{Z_PRINTLIT, {}, 0, 0, "Can embed image"},
+			{Z_NEW_LINE},
 			{Z_LOADB, {SMALL(0), SMALL(1)}, REG_LOCAL+1}, // Flags 1
 			{Z_TEST, {VALUE(REG_LOCAL+1), SMALL_OR_LARGE(1 << 1)}, 0, RTRUE}, // Test bit 1
 			{Z_RFALSE},
@@ -4119,6 +4128,8 @@ struct rtroutine rtroutines[] = {
 			// 0 (param): resource id
 			// 1: temp
 		(struct zinstr []) {
+			{Z_PRINTLIT, {}, 0, 0, "Can embed sound"},
+			{Z_NEW_LINE},
 			{Z_LOADW, {SMALL(0), SMALL(8)}, REG_LOCAL+1}, // Flags 2
 			{Z_TEST, {VALUE(REG_LOCAL+1), SMALL_OR_LARGE(1 << 7)}, 0, RTRUE}, // Test bit 7
 			{Z_RFALSE},
@@ -4132,18 +4143,27 @@ struct rtroutine rtroutines[] = {
 			// 1: temp
 		(struct zinstr []) {
 			{Z_CALL2S, {ROUTINE(R_DEREF), VALUE(REG_LOCAL+0)}, REG_LOCAL+0},
+			
+			{Z_PRINTLIT, {}, 0, 0, "Try to embed "},
+			{Z_PRINTNUM, {VALUE(REG_LOCAL+0)}},
+			{Z_NEW_LINE},
+			
 			{Z_CALL2S, {ROUTINE(R_CAN_EMBED_RES), VALUE(REG_LOCAL+0)}, REG_LOCAL+1},
 			{Z_JZ, {VALUE(REG_LOCAL+1)}, 0, 1}, // Cannot embed at all
 			
 			{Z_AND, {VALUE(REG_LOCAL+0), VALUE(REG_NIL)}, REG_LOCAL+0}, // Convert from number to Dialog resource ID
 			{Z_ADD, {VALUE(REG_LOCAL+0), SMALL_OR_LARGE(3)}, REG_LOCAL+0}, // Offset by 3 to get the Blorb resource ID
 			
-			{Z_JE, {VALUE(REG_LOCAL+1), SMALL_OR_LARGE(2)}, 0, 0}, // It's a sound
+			{Z_JE, {VALUE(REG_LOCAL+1), SMALL_OR_LARGE(2)}, 0, 2}, // It's a sound
 			// It's an image
+			{Z_PRINTLIT, {}, 0, 0, "Embedding image"},
+			{Z_NEW_LINE},
 			{Z_CALL1N, {ROUTINE(R_EMBED_IMAGE_INT), VALUE(REG_LOCAL+0)}},
 			{Z_RFALSE},
 			
-			{OP_LABEL(0)},
+			{OP_LABEL(2)},
+			{Z_PRINTLIT, {}, 0, 0, "Embedding sound"},
+			{Z_NEW_LINE},
 			{Z_SOUND_EFFECT, {VALUE(REG_LOCAL+0), SMALL_OR_LARGE(2), SMALL_OR_LARGE(255)}}, // 2 = start
 			// TODO: handle looping
 			{Z_RFALSE},
@@ -4160,7 +4180,7 @@ struct rtroutine rtroutines[] = {
 			// 0 (param): blorb resource id
 			// 1 (param): band size
 		(struct zinstr []) {
-			{Z_ARC_IMAGE, {VALUE(REG_LOCAL+0), VALUE(REG_LOCAL+1)}},
+	//		{Z_ARC_IMAGE, {VALUE(REG_LOCAL+0), VALUE(REG_LOCAL+1)}},
 			{Z_RFALSE},
 			{Z_END},
 		}

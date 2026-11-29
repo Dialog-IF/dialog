@@ -1,8 +1,27 @@
 (program entry point)
-	Hello world!
+	Hello world! (par)
+	
+	(if) (interpreter can embed @boing) (then)
+		Boing is possible
+	(else)
+		Boing is not supported
+	(endif)
+	(line)
+	(embed resource @boing)
+	(par)
+	
+	(if) (interpreter can embed @starrynight) (then)
+		Starry Night is possible
+	(else)
+		Starry Night is not supported
+	(endif)
+	(line)
+	(embed resource @starrynight)
+	(par)
 
 (library version)
 
 (define resource @starrynight) starrynight.jpg; Starry Night by Vincent van Gogh
+(define resource @boing) boing.mp3; Boioioioing
 
 (story ifid) 20AC4DD0-2E25-4D72-BD64-92B0F877B56A
