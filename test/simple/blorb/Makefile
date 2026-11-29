@@ -10,10 +10,10 @@ helloworld.zblorb: $(DIALOGC) helloworld.dg cover.png starrynight.jpg Makefile
 	$(DIALOGC) helloworld.dg -t zblorb --cover cover.png --cover-alt "Cover Art"
 
 list.out: blorbtool.py helloworld.zblorb
-	./blorbtool.py helloworld.zblorb list > list.out
+	./blorbtool.py -v helloworld.zblorb list > list.out
 
 index.out: blorbtool.py helloworld.zblorb
-	./blorbtool.py helloworld.zblorb index > index.out
+	./blorbtool.py -v helloworld.zblorb index > index.out
 
 play.out: helloworld.zblorb
 	dfrotz -w 80 -s 1234 -h 999 -m -q helloworld.zblorb > play.out
