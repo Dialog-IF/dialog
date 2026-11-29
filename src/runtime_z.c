@@ -4160,6 +4160,9 @@ struct rtroutine rtroutines[] = {
 			{OP_LABEL(1)}, // Print alt text
 			{Z_CALL2N, {ROUTINE(R_ALTTEXT), VALUE(REG_LOCAL+0)}},
 			{Z_RFALSE},	*/
+			
+			// instructions now added at runtime instead
+			
 			{Z_END},
 		}
 	},

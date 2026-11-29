@@ -523,7 +523,15 @@ void emit_blorb(
 	FILE *f;
 	struct blorb_resource *exec;
 	int i, has_alt = 0; // How many of the resources have alt text?
+	int any_images = 0; // Are any of the resources images?
 	uint32_t counter, alt_size, total_size, altlen;
+
+	for(i=0; i<n_blorb_resource; i++) { // Check this BEFORE adding the cover
+		if(z_usage(blorb_resource[i].type) == ZFILE_IMAGE) {
+			any_images = 1;
+			break;
+		}
+	}
 
 	exec = add_resource(); // 0: Executable
 	exec->size = zlength;
@@ -557,6 +565,7 @@ void emit_blorb(
 		// RDes size nres
 			// usge indx alen altaltaltalt....
 			// ...
+		// ARCI 0002 10
 	// (note: chunk/form size never includes 8-byte header)
 	
 	counter = 0;
@@ -578,6 +587,9 @@ void emit_blorb(
 	}
 	counter += 8; // IFmd size
 	counter += (strpos + 1) & ~1; // datadatadata....
+	if(any_images) {
+		counter += 10; // ARCI 0002 10
+	}
 	alt_size = counter; // Start of alt chunk
 	for(int i=0; i<n_blorb_resource; i++) {
 		if(!blorb_resource[i].alt) continue;
@@ -620,7 +632,14 @@ void emit_blorb(
 	put32(strpos, f);
 	fwrite(strbuf, strpos, 1, f);
 	putpad(strpos, f);
-	
+
+	if(any_images) { // Declare use of the ARC_IMAGE extension
+		put4cc("ARCI", f);
+		put32(2, f); // This is the only chunk to use non-word numbers
+		fputc(1, f); // Extension version: 1
+		fputc(0, f); // Don't declare a band size (TODO: should we?)
+	}
+
 	if(has_alt) {
 		put4cc("RDes", f);
 		put32(alt_size - 8, f);

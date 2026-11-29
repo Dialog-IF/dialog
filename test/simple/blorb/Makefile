@@ -6,7 +6,10 @@ DIALOGC = $(BASEPATH)/src/dialogc
 
 all: test clean
 
-helloworld.zblorb: $(DIALOGC) helloworld.dg cover.png starrynight.jpg Makefile
+embed.zblorb: $(DIALOGC) embed.dg cover.png starrynight.jpg boing.mp3 Makefile
+	$(DIALOGC) embed.dg -t zblorb --cover cover.png --cover-alt "Cover Art"
+
+helloworld.zblorb: $(DIALOGC) helloworld.dg cover.png starrynight.jpg boing.mp3 Makefile
 	$(DIALOGC) helloworld.dg -t zblorb --cover cover.png --cover-alt "Cover Art"
 
 list.out: blorbtool.py helloworld.zblorb
