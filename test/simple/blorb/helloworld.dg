@@ -1,23 +1,5 @@
 (program entry point)
-	Hello world! (par)
-	
-	(if) (interpreter can embed @boing) (then)
-		Boing is possible
-	(else)
-		Boing is not supported
-	(endif)
-	(line)
-	(embed resource @boing)
-	(par)
-	
-	(if) (interpreter can embed @starrynight) (then)
-		Starry Night is possible
-	(else)
-		Starry Night is not supported
-	(endif)
-	(line)
-	(embed resource @starrynight)
-	(par)
+	Hello world!
 
 (library version)
 
