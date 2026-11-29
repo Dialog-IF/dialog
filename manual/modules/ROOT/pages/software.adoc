@@ -102,7 +102,8 @@ which is a `z8` file packaged with extra bibliographic information: the
 metaphorical cover, title page, and other details wrapped around a published
 book. This is generally better for a proper release, but it requires you to
 include those various details, making it less good for the brief examples in the
-manual.
+manual. `zblorb` files can also contain embedded resources, which `z5` and `z8`
+files cannot.
 
 The examples in Part I do not make use of the standard library at all, so they
 are compiled like this:

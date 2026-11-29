@@ -741,9 +741,13 @@ Which options are recognized, and what effects they might have, depends on the
 backend and interpreter used. Unrecognized options will never be an error:
 interpreters are free to use as many or as few as they like.
 
-Currently, only the Å-machine web interpreter uses options at all, primarily for audio files:
+Currently, the Å-machine web interpreter uses options only for audio files:
 * `channel` followed by a value specifies which channel to play the sound on. A different audio resource played on the same channel will replace the old one after a brief cross-fade. Playing a resource while the same resource is already playing will not restart it, so it is safe to play your background music every turn. If not specified, the default channel is `main`.
 * `loop` specifies that the audio should repeat forever rather than stopping at the end. A looping sound only ends when another sound is played on the same channel.
+
+The Z-machine backend uses them for both graphics and audio files:
+* `band` specifies the height of an image in rows; some interpreters only support values of 9 (40:9) and 12 (10:3). 0 means the image will not display.
+* `loop` specifies that audio should repeat forever rather than stopping at the end. Since the Z-machine does not support audio channels, playing any other audio will end the loop.
 
 But any interpreter is free to make use of options in whatever ways it likes.
 
@@ -791,7 +795,7 @@ It is also possible to _embed_ a resource, such as a picture, into the story tex
 This is done with the built-in predicate `(embed resource $)`.
 
 In general, interpreters won't be able to embed every conceivable kind of resource.
-When defining a resource, it is possible to add an `alt-text` that can be displayed instead of the resource.
+When defining a resource, it is possible to add an "alt-text" that can be displayed instead of the resource.
 The alt-text appears at the end of the resource definition, separated from the location by a semicolon:
 
 [source,subs="quotes"]
@@ -838,9 +842,15 @@ With an eye towards future extensibility, this language feature has been designe
 Resources could conceivably be any kind of multimedia, including graphics, sound, and animation.
 Interpreters are supposed to restrict this vast space of possibilities to a manageable set
 of supported file formats.
-The current version of the Å-machine web interpreter, for instance,
-only embeds graphics in `png` or `jpeg` format, and audio in `ogg`, `mp3`, or `wav` format.
-Other interpreters and backends (Z-machine, debugger) just print the alt-text.
+
+In particular, at the time of writing:
+- The Å-machine web interpreter can embed graphics in `png` or `jpeg` format, audio in `ogg`, `mp3`, or `wav` format, and fonts in `ttf`, `otf`, `eot`, `woff`, and `woff2` format.
+- The Z-machine backend can embed graphics in `png` or `jpeg` format and audio in `ogg`, `mp3`, or `aiff` format, and only when compiling to `zblorb` (not `z5` or `z8`). Some interpreters support these, while others do not.
+- The debugger and the 8-bit Å-machine interpreters cannot embed anything, and only print the alt-text.
+
+But this depends on the interpreter, and may change at any time. Authors are
+encouraged to write their code on the assumption that any given resource may
+or may not be embeddable.
 
 === About local filenames
 
