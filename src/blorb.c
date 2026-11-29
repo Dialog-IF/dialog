@@ -72,7 +72,7 @@ static const char* usage_4cc(int type) {
 		case RES_AIFF:
 			return "Snd ";
 		default:
-			report(LVL_ERR, 0, "Tried to embed a resource with no type");
+			report(LVL_ERR, 0, "Tried to embed a resource of an unsupported type");
 			exit(1);
 	}
 }
@@ -93,7 +93,7 @@ static const char* type_4cc(int type) {
 			report(LVL_ERR, 0, "AIFF chunks have no 4cc");
 			exit(1);
 		default:
-			report(LVL_ERR, 0, "Tried to get a 4cc for a resource with no type");
+			report(LVL_ERR, 0, "Tried to get a 4cc for a resource with no supported type");
 			exit(1);
 	}
 }
@@ -461,7 +461,7 @@ static void put_blorb_resource(struct blorb_resource *res, FILE *f) {
 		fclose(resfile);
 	}
 	
-	report(LVL_WARN, 0, "Resource %d size: %ld", res->id, res->size);
+//	report(LVL_WARN, 0, "Resource %d size: %ld", res->id, res->size);
 	
 	if(res->type == RES_AIFF) { // It's already an IFF, it needs no processing
 		fwrite(buf, res->size, 1, f);
@@ -604,12 +604,12 @@ void emit_blorb(
 	
 	put4cc("FORM", f);
 	put32(total_size - 8, f);
-	report(LVL_WARN, 0, "Total size: %ld", total_size-8);
+//	report(LVL_WARN, 0, "Total size: %ld", total_size-8);
 	put4cc("IFRS", f);
 	
 	put4cc("RIdx", f);
 	put32(12 * n_blorb_resource + 4, f); // 12 per record +4 for nres
-	report(LVL_WARN, 0, "RIdx size: %ld", 12 * n_blorb_resource + 4);
+//	report(LVL_WARN, 0, "RIdx size: %ld", 12 * n_blorb_resource + 4);
 	put32(n_blorb_resource, f);
 	
 	for(i=0; i<n_blorb_resource; i++) { // usge indx offs
