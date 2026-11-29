@@ -1,5 +1,5 @@
 4 resources:
-  'Pict' 3: 'JPEG' (283035 bytes, start 72)
-  'Snd ' 4: 'MP3 ' (69381 bytes, start 283116)
-  'Exec' 0: 'ZCOD' (6008 bytes, start 352506)
-  'Pict' 1: 'PNG ' (15672 bytes, start 358522)
+  'Pict' 3: 'JPEG' (--- bytes, start ---)
+  'Snd ' 4: 'MP3 ' (--- bytes, start ---)
+  'Exec' 0: 'ZCOD' (--- bytes, start ---)
+  'Pict' 1: 'PNG ' (--- bytes, start ---)

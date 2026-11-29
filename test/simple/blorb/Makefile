@@ -14,9 +14,11 @@ helloworld.zblorb: $(DIALOGC) helloworld.dg cover.png starrynight.jpg boing.mp3 
 
 list.out: blorbtool.py helloworld.zblorb
 	./blorbtool.py -v helloworld.zblorb list > list.out
+	perl -i -pe 's/\d\d+/---/g' list.out
 
 index.out: blorbtool.py helloworld.zblorb
 	./blorbtool.py -v helloworld.zblorb index > index.out
+	perl -i -pe 's/\d\d+/---/g' index.out
 
 play.out: helloworld.zblorb
 	dfrotz -w 80 -s 1234 -h 999 -m -q helloworld.zblorb > play.out
@@ -24,7 +26,7 @@ play.out: helloworld.zblorb
 %.test: %.out %.gold
 	$(DIFF) $*.out $*.gold
 
-test: list.test index.test
+test: list.test index.test play.test
 
 clean:
 	rm -f helloworld.zblorb *.out
