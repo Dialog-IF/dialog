@@ -2802,8 +2802,27 @@ static void generate_code(struct program *prg, struct routine *r, struct predica
 					zi->oper[0] = ROUTINE(R_CAN_EMBED_RES);
 					zi->oper[1] = o1;
 					zi->store = REG_TEMP;
-					zi = append_instr(r, Z_RET);
+					
+					// Now the normal branch stuff
+					zi = append_instr(r, Z_JNZ);
 					zi->oper[0] = VALUE(REG_TEMP);
+					if(ci->subop) zi->op ^= OP_NOT;
+					if(ci->implicit == 0xffff) {
+						zi->branch = RFALSE;
+					} else if(pred->routines[ci->implicit].reftrack == r_id) {
+						zi->branch = llabel[ci->implicit];
+						if(!encountered[ci->implicit]) {
+							rstack[rsp++] = ci->implicit;
+							encountered[ci->implicit] = 1;
+						}
+					} else {
+						ll = r->next_label++;
+						zi->op ^= OP_NOT;
+						zi->branch = ll;
+						zi = append_instr(r, Z_RET);
+						zi->oper[0] = ROUTINE(rlabel[ci->implicit]);
+						zi = append_instr(r, OP_LABEL(ll));
+					}
 				}
 				break;
 			case I_IF_GFLAG:
@@ -4550,7 +4569,7 @@ void backend_z(
 	struct zinstr *zi;
 	int zversion, packfactor;
 	struct backend_pred *bp;
-	int need_colors = 0;
+	int need_colors = 0, need_sounds = 0, need_images = 0;
 
 	if(!strcmp(format, "z5")) {
 		zversion = 5;
@@ -4574,6 +4593,14 @@ void backend_z(
 		) {
 			need_colors = 1;
 			break;
+		}
+	}
+
+	for(i = 0; i < prg->nresource; i++) {
+		if(prg->resources[i].z_usage == ZFILE_IMAGE) {
+			need_images = 1;
+		} else if(prg->resources[i].z_usage == ZFILE_SOUND) {
+			need_sounds = 1;
 		}
 	}
 
@@ -4662,49 +4689,58 @@ void backend_z(
 		if(prg->optflags & OPTF_NO_RESOURCES) {
 			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RFALSE);
 		} else {
-			// label 0: this is an image
-			// label 1: this is a sound
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_VERIFY); // sentinel TODO remove
+			zi->branch = 4;
+			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(4));
+			
+			// label 1: this is an image
+			// label 2: this is a sound
 			zi = append_instr(routines[R_CAN_EMBED_RES], Z_AND);
 			zi->oper[0] = VALUE(REG_LOCAL+0);
 			zi->oper[1] = VALUE(REG_NIL);
 			zi->store = REG_LOCAL+0;
 			for(i = 0; i < prg->nresource; i++) {
-				if(i < prg->nresource - 1) { // We need tests on all but the last
-					zi = append_instr(routines[R_CAN_EMBED_RES], Z_JE);
-					zi->oper[0] = VALUE(REG_LOCAL+0);
-					zi->oper[1] = SMALL_OR_LARGE(i);
-				} else {
-					zi = append_instr(routines[R_CAN_EMBED_RES], Z_JUMP);
-				}
+				// Could use a Z_JUMP on the last one, but its different syntax makes the branch assignment inelegant
+				zi = append_instr(routines[R_CAN_EMBED_RES], Z_JE);
+				zi->oper[0] = VALUE(REG_LOCAL+0);
+				zi->oper[1] = SMALL_OR_LARGE(i);
 				
 				j = prg->resources[i].z_usage;
 				if(j == ZFILE_IMAGE) {
-					zi->branch = 0;
-				} else if(j == ZFILE_SOUND) {
 					zi->branch = 1;
+				} else if(j == ZFILE_SOUND) {
+					zi->branch = 2;
 				} else {
 					zi->branch = RFALSE;
 				}
 			}
 			
-			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(0));
+			// It's an image!
+			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(1));
 			zi = append_instr(routines[R_CAN_EMBED_RES], Z_CALL2S);
 			zi->oper[0] = ROUTINE(R_CAN_EMBED_IMAGE);
-			zi->oper[1] = VALUE(REG_LOCAL+0); // This value is currently not used, but may be useful in the future
+			zi->oper[1] = VALUE(REG_LOCAL+0);
 			zi->store = REG_LOCAL+0;
+			// Return 1 if we can, 0 if we can't
 			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RET);
 			zi->oper[0] = VALUE(REG_LOCAL+0);
 			
-			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(1));
+			// It's a sound!
+			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(2));
 			zi = append_instr(routines[R_CAN_EMBED_RES], Z_CALL2S);
 			zi->oper[0] = ROUTINE(R_CAN_EMBED_SOUND);
-			zi->oper[1] = VALUE(REG_LOCAL+0); // This value is currently not used, but may be useful in the future
+			zi->oper[1] = VALUE(REG_LOCAL+0);
 			zi->store = REG_LOCAL+0;
 			zi = append_instr(routines[R_CAN_EMBED_RES], Z_JNZ);
-			zi->branch = 2;
+			zi->oper[0] = VALUE(REG_LOCAL+0);
+			zi->branch = 3;
 			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RFALSE);
+			
+			// Return 2 if we can, 0 if we can't
+			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(3));
 			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RET);
-			zi->oper[0] = SMALL(2);
+			zi->oper[0] = SMALL_OR_LARGE(2);
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RFALSE);
 		}
 	} else {
 		zi = append_instr(routines[R_ALTTEXT], Z_RFALSE);
@@ -5127,7 +5163,11 @@ void backend_z(
 	zcore[0x0d] = addr_globals & 0xff;
 	zcore[0x0e] = addr_static >> 8;
 	zcore[0x0f] = addr_static & 0xff;
-	zcore[0x11] = 0x10 | (need_colors ? 0x40 : 0);	// flags2: need undo, maybe need color
+	zcore[0x11] = 0x10 // flags2: need undo, maybe need color, image, sound
+		| (need_images ? 1<<3 : 0)
+		| (need_colors ? 1<<6 : 0)
+		| (need_sounds ? 1<<7 : 0)
+		;
 	for(i = 0; i < 6; i++) zcore[0x12 + i] = prg->meta_serial[i];
 	zcore[0x18] = addr_abbrevtable >> 8;
 	zcore[0x19] = addr_abbrevtable & 0xff;

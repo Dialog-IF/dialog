@@ -1,8 +1,9 @@
-7 chunks:
-  'RIdx' (40 bytes, start 12)
-  'JPEG' (608178 bytes, start 60)
-  'ZCOD' (5992 bytes, start 608246)
-  'PNG ' (15672 bytes, start 614246)
-  'Fspc' (4 bytes, start 629926)
-  'IFmd' (1282 bytes, start 629938)
-  'RDes' (69 bytes, start 631228)
+8 chunks:
+  'RIdx' (52 bytes, start 12)
+  'JPEG' (608178 bytes, start 72)
+  'MP3 ' (69381 bytes, start 608258)
+  'ZCOD' (7184 bytes, start 677648)
+  'PNG ' (15672 bytes, start 684840)
+  'Fspc' (4 bytes, start 700520)
+  'IFmd' (1282 bytes, start 700532)
+  'RDes' (92 bytes, start 701822)
