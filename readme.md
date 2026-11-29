@@ -69,6 +69,8 @@ This version of Dialog now requires version 1.1 of the Å-machine.
 		(when $ would object to that) predicate. You can no longer
 		SQUEEZE, CLEAN, or TURN other people, among others.
 
+		Compiler: (stop) inside (collect words) no longer crashes.
+
 		Compiler: multiple definitions for the same style class or
 		metadata predicate (outside the library) now produce a warning.
 
