@@ -1754,10 +1754,13 @@ static int zres_sound_loop(struct extresource *res) {
 		if(sscanf(current, " loop : false%n", &tmp) == 1) {
 			report(LVL_INFO, 0, "Sound resource %s has loop: false", res->path);
 			return 0;
-		} else if(sscanf(current, " loop%n", &tmp) == 1) {
-			// Any value that's not "false" is taken as true
-			report(LVL_INFO, 0, "Resource %s has loop: true", res->path);
-			return 1;
+		} else {
+			sscanf(current, " loop%n", &tmp);
+			if(tmp) { // %n does not affect return value of sscanf!
+				// Any value that's not "false" is taken as true
+				report(LVL_INFO, 0, "Resource %s has loop: true", res->path);
+				return 1;
+			}
 		}
 		current = strchr(current, ',');
 		if(current) current++; // step past the comma
