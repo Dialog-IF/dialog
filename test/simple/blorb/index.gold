@@ -1,0 +1,5 @@
+4 resources:
+  'Pict' 3: 'JPEG' (--- bytes, start ---)
+  'Snd ' 4: 'MP3 ' (--- bytes, start ---)
+  'Exec' 0: 'ZCOD' (--- bytes, start ---)
+  'Pict' 1: 'PNG ' (--- bytes, start ---)

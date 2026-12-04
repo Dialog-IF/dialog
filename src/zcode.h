@@ -255,7 +255,7 @@ struct zinstr {
 #define Z_BUFFER_MODE	(ZVAR | 0x12)
 #define Z_OUTPUT_STREAM	(ZVAR | 0x13)
 // 0x14: INPUT_STREAM
-// 0x15: SOUND_EFFECT
+#define Z_SOUND_EFFECT	(ZVAR | 0x15)
 #define Z_READCHAR	(ZVAR | 0x16)
 #define Z_SCANTABLE	(ZVAR | 0x17)
 #define Z_NOT (ZVAR | 0x18)
@@ -282,6 +282,8 @@ struct zinstr {
 // 0x10-0x1d are only defined in version 6, for windowing
 // 0x1e-0x1f: [undefined]
 // 0x20-0xff: [will never be defined; meant for individual interpreters' use]
+
+#define Z_ARC_IMAGE	(OP_EXT | 0x80) // Interpreter extension for image support
 
 // Negated versions of all the branch opcodes - setting the highest bit of the branch offset negates the condition
 #define Z_VERIFY_N	(OP_NOT | Z_VERIFY)
@@ -523,8 +525,15 @@ enum { // Runtime routines
 	R_END_BOX,
 	R_GLOBAL_STYLE,
 	R_PROGRESS_BAR,
-	R_EMBED_RES,
 	R_CLEAR,
+
+	R_ALTTEXT,
+	R_CAN_EMBED_RES,
+	R_CAN_EMBED_IMAGE,
+	R_CAN_EMBED_SOUND,
+	R_EMBED_RES,
+	R_EMBED_IMAGE_INT,
+	R_CLEAR_IMAGE,
 
 	R_SEL_STOPPING,
 	R_SEL_RANDOM,

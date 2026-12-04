@@ -1,0 +1,10 @@
+9 chunks:
+  'RIdx' (--- bytes, start ---)
+  'JPEG' (--- bytes, start ---)
+  'MP3 ' (--- bytes, start ---)
+  'ZCOD' (--- bytes, start ---)
+  'PNG ' (--- bytes, start ---)
+  'Fspc' (4 bytes, start ---)
+  'IFmd' (--- bytes, start ---)
+  'ARCI' (2 bytes, start ---)
+  'RDes' (--- bytes, start ---)

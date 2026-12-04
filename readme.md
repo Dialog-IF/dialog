@@ -63,11 +63,13 @@ This version of Dialog now requires version 1.1 of the Å-machine.
 
 		Library: LOOK OUT in a room without an #out exit now lists the
 		possible exits. The previous message, "There's no obvious way
-		out of here", was often misleading.
+		out of here.", was often misleading.
 
 		Library: many actions on NPCs are now blocked by a new
 		(when $ would object to that) predicate. You can no longer
 		SQUEEZE, CLEAN, or TURN other people, among others.
+
+		Compiler: (stop) inside (collect words) no longer crashes.
 
 		Compiler: multiple definitions for the same style class or
 		metadata predicate (outside the library) now produce a warning.
@@ -76,6 +78,14 @@ This version of Dialog now requires version 1.1 of the Å-machine.
 
 		Compiler: improved ordering of strings in WRIT chunk, which
 		improves performance on slow platforms like 6502.
+
+		Backend: Z-machine now supports sound effects.
+
+		Backend: Z-machine now supports graphics via the ARC_IMAGE
+		extension.
+
+		Backend: zblorb output now embeds blorbable resources (JPEG,
+		PNG, AIFF, OGG, MP3).
 
 		Debugger: fails more gracefully when given non-ASCII word
 		separators.

@@ -1730,6 +1730,45 @@ static void generate_post_ref(struct routine *r, value_t dest, int *state) {
 	}
 }
 
+static int zres_image_band_size(struct extresource *res) {
+	// Look through the options string for an image resource
+	// This is comma-separated key: value pairs
+	// (keys without values have a value of "true")
+	char *current = res->options;
+	int result = 0;
+	do {
+		if(sscanf(current, " band : %d", &result) == 1) {
+			report(LVL_INFO, 0, "Image resource %s has band size %d", res->path, result);
+			return result;
+		}
+		current = strchr(current, ',');
+		if(current) current++; // step past the comma
+		else break; // strchr returns NULL on failure to find
+	} while(*current);
+	return 0; // Default
+}
+static int zres_sound_loop(struct extresource *res) {
+	char *current = res->options;
+	int tmp = 0;
+	do {
+		if(sscanf(current, " loop : false%n", &tmp) == 1) {
+			report(LVL_INFO, 0, "Sound resource %s has loop: false", res->path);
+			return 0;
+		} else {
+			sscanf(current, " loop%n", &tmp);
+			if(tmp) { // %n does not affect return value of sscanf!
+				// Any value that's not "false" is taken as true
+				report(LVL_INFO, 0, "Resource %s has loop: true", res->path);
+				return 1;
+			}
+		}
+		current = strchr(current, ',');
+		if(current) current++; // step past the comma
+		else break; // strchr returns NULL on failure to find
+	} while(*current);
+	return 0; // Default
+}
+
 struct index_slot {
 	uint16_t	key;
 	uint8_t		local;
@@ -2794,7 +2833,38 @@ static void generate_code(struct program *prg, struct routine *r, struct predica
 				}
 				break;
 			case I_IF_CAN_EMBED:
-				zi = append_instr(r, Z_RFALSE);
+				if(prg->optflags & OPTF_NO_RESOURCES) {
+					zi = append_instr(r, Z_RFALSE);
+					// TODO: This was Linus's original implementation,
+					// but it seems too simple? It doesn't check subop...
+				} else {
+					o1 = generate_value(r, ci->oper[0], prg, t1);
+					zi = append_instr(r, Z_CALL2S);
+					zi->oper[0] = ROUTINE(R_CAN_EMBED_RES);
+					zi->oper[1] = o1;
+					zi->store = REG_TEMP;
+					
+					// Now the normal branch stuff
+					zi = append_instr(r, Z_JNZ);
+					zi->oper[0] = VALUE(REG_TEMP);
+					if(ci->subop) zi->op ^= OP_NOT;
+					if(ci->implicit == 0xffff) {
+						zi->branch = RFALSE;
+					} else if(pred->routines[ci->implicit].reftrack == r_id) {
+						zi->branch = llabel[ci->implicit];
+						if(!encountered[ci->implicit]) {
+							rstack[rsp++] = ci->implicit;
+							encountered[ci->implicit] = 1;
+						}
+					} else {
+						ll = r->next_label++;
+						zi->op ^= OP_NOT;
+						zi->branch = ll;
+						zi = append_instr(r, Z_RET);
+						zi->oper[0] = ROUTINE(rlabel[ci->implicit]);
+						zi = append_instr(r, OP_LABEL(ll));
+					}
+				}
 				break;
 			case I_IF_GFLAG:
 				assert(ci->oper[0].tag == OPER_GFLAG);
@@ -4513,7 +4583,8 @@ void backend_z(
 	int ltssize,
 	int strip,
 	struct program *prg,
-	struct arena *arena)
+	struct arena *arena,
+	char *resdir)
 {
 	int nglobal;
 	uint16_t addr_abbrevtable, addr_abbrevstr, addr_objtable, addr_globals, addr_static;
@@ -4539,7 +4610,7 @@ void backend_z(
 	struct zinstr *zi;
 	int zversion, packfactor;
 	struct backend_pred *bp;
-	int need_colors = 0;
+	int need_colors = 0, need_sounds = 0, need_images = 0;
 
 	if(!strcmp(format, "z5")) {
 		zversion = 5;
@@ -4548,7 +4619,13 @@ void backend_z(
 		zversion = 8;
 		packfactor = 8;
 	}
-	
+
+	if(!strcmp(format, "zblorb")) { // Must check the resources
+		check_blorbable_resources(prg, resdir);
+	} else {
+		prg->optflags |= OPTF_NO_RESOURCES;
+	}
+
 	for(i = 0; i < prg->nboxclass; i++) {
 		if(
 			(prg->boxclasses[i].color != COLOR_INHERIT && prg->boxclasses[i].color != COLOR_INITIAL)
@@ -4557,6 +4634,14 @@ void backend_z(
 		) {
 			need_colors = 1;
 			break;
+		}
+	}
+
+	for(i = 0; i < prg->nresource; i++) {
+		if(prg->resources[i].z_usage == ZFILE_IMAGE) {
+			need_images = 1;
+		} else if(prg->resources[i].z_usage == ZFILE_SOUND) {
+			need_sounds = 1;
 		}
 	}
 
@@ -4613,7 +4698,8 @@ void backend_z(
 	}
 
 	if(prg->nresource) {
-		zi = append_instr(routines[R_EMBED_RES], Z_AND);
+		// R_ALTTEXT
+		zi = append_instr(routines[R_ALTTEXT], Z_AND);
 		zi->oper[0] = VALUE(REG_LOCAL+0);
 		zi->oper[1] = VALUE(REG_NIL);
 		zi->store = REG_LOCAL+0;
@@ -4624,22 +4710,172 @@ void backend_z(
 			snprintf(withbrackets, len, "[%s]", prg->resources[i].alt);
 			if(i < prg->nresource - 1) {
 				if(i) {
-					zi = append_instr(routines[R_EMBED_RES], Z_JNE);
+					zi = append_instr(routines[R_ALTTEXT], Z_JNE);
 					zi->oper[0] = VALUE(REG_LOCAL+0);
 					zi->oper[1] = SMALL_OR_LARGE(i);
 				} else {
-					zi = append_instr(routines[R_EMBED_RES], Z_JNZ);
+					zi = append_instr(routines[R_ALTTEXT], Z_JNZ);
 					zi->oper[0] = VALUE(REG_LOCAL+0);
 				}
 				zi->branch = i + 1;
 			}
-			generate_output_from_utf8(prg, routines[R_EMBED_RES], 1, 1, withbrackets);
-			zi = append_instr(routines[R_EMBED_RES], Z_RFALSE);
+			generate_output_from_utf8(prg, routines[R_ALTTEXT], 1, 1, withbrackets);
+			zi = append_instr(routines[R_ALTTEXT], Z_RFALSE);
 			if(i < prg->nresource - 1) {
-				zi = append_instr(routines[R_EMBED_RES], OP_LABEL(i + 1));
+				zi = append_instr(routines[R_ALTTEXT], OP_LABEL(i + 1));
 			}
 		}
+		
+		// R_CAN_EMBED_RES and Z_EMBED_RES
+		if(prg->optflags & OPTF_NO_RESOURCES) {
+			// There are resources in the document, but they cannot be embedded
+			// (e.g. we're making a Z5 file without a blorb)
+			// So we always fall through to alt text without any checks
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RFALSE);
+			
+			zi = append_instr(routines[R_EMBED_RES], Z_CALL2N);
+			zi->oper[0] = ROUTINE(R_ALTTEXT);
+			zi->oper[1] = VALUE(REG_LOCAL+0);
+			zi = append_instr(routines[R_EMBED_RES], Z_RFALSE);
+		} else {
+			// R_CAN_EMBED_RES
+			// label 1: this is an image
+			// label 2: this is a sound
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_AND);
+			zi->oper[0] = VALUE(REG_LOCAL+0);
+			zi->oper[1] = VALUE(REG_NIL);
+			zi->store = REG_LOCAL+0;
+			for(i = 0; i < prg->nresource; i++) {
+				j = prg->resources[i].z_usage;
+				if(j == ZFILE_IMAGE) {
+					k = 1; // branch/jump target
+				} else if(j == ZFILE_SOUND) {
+					k = 2;
+				} else {
+					k = RFALSE;
+				}
+				
+				if(i < prg->nresource-1) { // Not the last one
+					zi = append_instr(routines[R_CAN_EMBED_RES], Z_JE);
+					zi->oper[0] = VALUE(REG_LOCAL+0);
+					zi->oper[1] = SMALL_OR_LARGE(i);
+					zi->branch = k;
+				} else { // No need for a comparison here
+					zi = append_instr(routines[R_CAN_EMBED_RES], Z_JUMP);
+					zi->oper[0] = REL_LABEL(k);
+				}
+			}
+			
+			// It's an image!
+			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(1));
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_CALL2S);
+			zi->oper[0] = ROUTINE(R_CAN_EMBED_IMAGE);
+			zi->oper[1] = VALUE(REG_LOCAL+0);
+			zi->store = REG_LOCAL+0;
+			// Return 1 if we can, 0 if we can't
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RET);
+			zi->oper[0] = VALUE(REG_LOCAL+0);
+			
+			// It's a sound!
+			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(2));
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_CALL2S);
+			zi->oper[0] = ROUTINE(R_CAN_EMBED_SOUND);
+			zi->oper[1] = VALUE(REG_LOCAL+0);
+			zi->store = REG_LOCAL+0;
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_JNZ);
+			zi->oper[0] = VALUE(REG_LOCAL+0);
+			zi->branch = 3;
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RFALSE);
+			
+			// Return 2 if we can, 0 if we can't
+			zi = append_instr(routines[R_CAN_EMBED_RES], OP_LABEL(3));
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RET);
+			zi->oper[0] = SMALL_OR_LARGE(2);
+			zi = append_instr(routines[R_CAN_EMBED_RES], Z_RFALSE);
+			
+			// R_EMBED_RES
+			// This performs a similar function to the above
+			// But it needs to carry through any extra parameters
+			// (looping, band width, etc)
+
+			// Label 1: Print the alt text
+			zi = append_instr(routines[R_EMBED_RES], Z_AND);
+			zi->oper[0] = VALUE(REG_LOCAL+0);
+			zi->oper[1] = VALUE(REG_NIL);
+			zi->store = REG_LOCAL+0;
+			for(i = 0; i < prg->nresource; i++) {
+				// Since we do individualized work here, we need a JNE chain
+				if(i < prg->nresource - 1) {
+					// Every resource except the last one needs to jump further
+					// down the chain if it doesn't match; use JZ when possible
+					// for efficiency
+					if(i) {
+						zi = append_instr(routines[R_EMBED_RES], Z_JNE);
+						zi->oper[0] = VALUE(REG_LOCAL+0);
+						zi->oper[1] = SMALL_OR_LARGE(i);
+					} else {
+						zi = append_instr(routines[R_EMBED_RES], Z_JNZ);
+						zi->oper[0] = VALUE(REG_LOCAL+0);
+					}
+					zi->branch = i + 2;
+				}
+				// Now we know we're in the right place; this is the code for
+				// embedding resource number `i`
+				j = prg->resources[i].z_usage;
+				if(j == ZFILE_IMAGE) {
+					// Are images supported?
+					zi = append_instr(routines[R_EMBED_RES], Z_CALL1S);
+					zi->oper[0] = ROUTINE(R_CAN_EMBED_IMAGE);
+					zi->store = REG_LOCAL+1;
+					zi = append_instr(routines[R_EMBED_RES], Z_JZ);
+					zi->oper[0] = VALUE(REG_LOCAL+1);
+					zi->branch = 1;
+					// Yes! So call the helper routine.
+					k = zres_image_band_size(prg->resources+i);
+					zi = append_instr(routines[R_EMBED_RES], Z_CALLVN);
+					zi->oper[0] = ROUTINE(R_EMBED_IMAGE_INT);
+					zi->oper[1] = SMALL_OR_LARGE(i+3);
+					zi->oper[2] = SMALL_OR_LARGE(k);
+				} else if(j == ZFILE_SOUND) {
+					// Are sounds supported?
+					zi = append_instr(routines[R_EMBED_RES], Z_CALL1S);
+					zi->oper[0] = ROUTINE(R_CAN_EMBED_SOUND);
+					zi->store = REG_LOCAL+1;
+					zi = append_instr(routines[R_EMBED_RES], Z_JZ);
+					zi->oper[0] = VALUE(REG_LOCAL+1);
+					zi->branch = 1;
+					// Yes! So do the embedding.
+					k = zres_sound_loop(prg->resources+i);
+					zi = append_instr(routines[R_EMBED_RES], Z_SOUND_EFFECT);
+					zi->oper[0] = SMALL_OR_LARGE(i+3);
+					zi->oper[1] = SMALL_OR_LARGE(2); // 2 = start sound
+					zi->oper[2] = SMALL_OR_LARGE(0xff | (k ? 0xff00 : 0));
+					// upper byte = how many times to loop (ff = infinite)
+					// lower byte = how loud to play (ff = max)
+				} else {
+					// We could potentially make this more efficient by putting
+					// this as the jump target for the initial comparison, but
+					// embedding unembeddable resources is not expected to be
+					// particularly common.
+					zi = append_instr(routines[R_EMBED_RES], Z_JUMP);
+					zi->oper[0] = REL_LABEL(1);
+				}
+				
+				zi = append_instr(routines[R_EMBED_RES], Z_RFALSE);
+				if(i < prg->nresource - 1) {
+					zi = append_instr(routines[R_EMBED_RES], OP_LABEL(i + 2));
+				}
+			}
+			// At the very end comes label 1, for the alt text
+			zi = append_instr(routines[R_EMBED_RES], OP_LABEL(1));
+			zi = append_instr(routines[R_EMBED_RES], Z_CALL2N);
+			zi->oper[0] = ROUTINE(R_ALTTEXT);
+			zi->oper[1] = VALUE(REG_LOCAL+0);
+			zi = append_instr(routines[R_EMBED_RES], Z_RFALSE);
+		}
 	} else {
+		zi = append_instr(routines[R_ALTTEXT], Z_RFALSE);
+		zi = append_instr(routines[R_CAN_EMBED_RES], Z_RFALSE);
 		zi = append_instr(routines[R_EMBED_RES], Z_RFALSE);
 	}
 
@@ -5059,7 +5295,11 @@ void backend_z(
 	zcore[0x0d] = addr_globals & 0xff;
 	zcore[0x0e] = addr_static >> 8;
 	zcore[0x0f] = addr_static & 0xff;
-	zcore[0x11] = 0x10 | (need_colors ? 0x40 : 0);	// flags2: need undo, maybe need color
+	zcore[0x11] = (1<<4) // flags2: need undo, maybe need color/image/sound
+		| (need_images ? 1<<3 : 0)
+		| (need_colors ? 1<<6 : 0)
+		| (need_sounds ? 1<<7 : 0)
+		;
 	for(i = 0; i < 6; i++) zcore[0x12 + i] = prg->meta_serial[i];
 	zcore[0x18] = addr_abbrevtable >> 8;
 	zcore[0x19] = addr_abbrevtable & 0xff;

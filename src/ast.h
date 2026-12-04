@@ -384,12 +384,19 @@ struct boxclass {
 #define BOXF_FLOATLEFT		0x0004
 #define BOXF_FLOATRIGHT		0x0008
 
+enum { // How the Z-machine should react to an extresource
+	ZFILE_UNKNOWN = 0,
+	ZFILE_IMAGE,
+	ZFILE_SOUND,
+};
+
 struct extresource {
 	char			*url;
 	char			*stem;
 	char			*path;
 	char			*options;
 	char			*alt;
+	int				z_usage; // ZFILE_*
 	line_t			line;
 };
 
@@ -467,6 +474,7 @@ struct program {
 #define OPTF_NO_LINKS		0x00000020
 #define OPTF_NO_LOG		0x00000040
 #define OPTF_INLINE		0x00000080
+#define OPTF_NO_RESOURCES	0x00000100 // For Z-machine without a blorb
 
 typedef void (*word_visitor_t)(struct word *);
 
