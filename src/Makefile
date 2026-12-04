@@ -13,11 +13,16 @@ WASI_CC		= $(WASI_SDK)/bin/wasm32-wasip1-clang
 WASI_CFLAGS	= -O3 -Wall -DVERSION=\"$(DIALOG_VERSION)\"
 WASI_LDFLAGS	= -Wl,-z,stack-size=8388608 -Wl,--stack-first
 
-UNAME_S		:= $(shell uname -s)
-ifeq (${UNAME_S},Darwin)
-CFLAGS		+= -arch arm64 -arch x86_64
-LDFLAGS		+= -arch arm64 -arch x86_64
+ifeq ($(OS),Windows_NT)
+	OS_ACTUAL := Windows
+else
+	OS_ACTUAL := $(shell uname -s)
 endif
+
+ifeq ($(OS_ACTUAL),Darwin)
+	CFLAGS	+= -arch arm64 -arch x86_64
+	LDFLAGS	+= -arch arm64 -arch x86_64
+endif # XXXXX
 
 INSTALLDIR	= /usr/local/bin
 
