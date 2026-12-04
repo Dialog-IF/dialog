@@ -22,7 +22,7 @@ endif
 ifeq ($(OS_ACTUAL),Darwin)
 	CFLAGS	+= -arch arm64 -arch x86_64
 	LDFLAGS	+= -arch arm64 -arch x86_64
-endif # XXXXX
+endif
 
 INSTALLDIR	= /usr/local/bin
 

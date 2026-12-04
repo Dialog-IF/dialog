@@ -93,7 +93,7 @@ jobs:
         run: make test
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-xx-universal
+          name: macos
           path: |
             src/dgdebug
             src/dialogc
@@ -144,7 +144,7 @@ jobs:
           # Create the bundle and add the prebuild binaries in
           mkdir -p "$BUNDLE/prebuilt"
           mv artifacts/linux-x86_64 "$BUNDLE/prebuilt/"
-          mv artifacts/macos-xx-universal "$BUNDLE/prebuilt/"
+          mv artifacts/macos "$BUNDLE/prebuilt/"
           mv artifacts/wasi "$BUNDLE/prebuilt/"
           mv artifacts/win32 "$BUNDLE/prebuilt/"
           chmod +x "$BUNDLE"/prebuilt/*/*
