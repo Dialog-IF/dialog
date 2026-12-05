@@ -180,6 +180,7 @@ enum {
 	BI_STORY_AUTHOR,
 	BI_STORY_NOUN,
 	BI_STORY_BLURB,
+	BI_STORY_GENRE,
 	BI_STORY_RELEASE,
 
 	BI_ENDINGS,
@@ -452,6 +453,7 @@ struct program {
 	char			*meta_title;
 	char			*meta_noun;
 	char			*meta_blurb;
+	char			*meta_genre;
 	char			*meta_ifid;
 	char			*meta_serial;
 	char			*meta_reldate;
