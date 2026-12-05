@@ -50,6 +50,10 @@ This is a community project, but we generally strive to follow the precedent or
 vision set by Linus (the original creator of the language and tools) where we
 can.
 
+Please do not submit LLM-generated contributions to this repository. By
+submitting a pull request, you affirm that whatever you submit is human-created
+and that you have the right to release it under the project license.
+
 ## House Style
 
 We ask that all contributions follow the house style of the manual: `#lowercase`
@@ -59,7 +63,7 @@ should indicate this with capitalization, like `(The $)` or `(Print Words $)`.)
 
 The compiler is written in standard C99. In the C source, identifiers are
 `lowercase_with_underscores`, and braces are set off by a space (without a line
-break):
+break). Indentation uses tabs rather than spaces. Blank lines are not indented.
 
 ```
 if(cond) {
