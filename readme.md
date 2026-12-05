@@ -61,10 +61,10 @@ The Dialog compiler, debugger, standard library, and manual—that is, everythin
 in this repository—are **entirely human-written and human-maintained**. Please
 do not submit LLM-generated pull requests. See contributing.md for more details.
 
-You are welcome to create Dialog-related projects using LLMs, and [people
-have](https://github.com/Dialog-IF/dialog-ide), but they will not be added to
-this repository. (In fact, you can use Dialog for anything you want; see
-license.txt for the details.)
+You are welcome to create Dialog-related projects using LLMs—in fact, you can
+use Dialog for anything you want! See license.txt for the details. But they
+will not be hosted in this repository. See
+[Dialog-IDE](https://github.com/Dialog-IF/dialog-ide) for an example.
 
 ## Release notes
 
