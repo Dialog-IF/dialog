@@ -1,7 +1,7 @@
 # Dialog Language Compiler and Debugger
 
 [![Build](https://github.com/Dialog-IF/dialog/actions/workflows/build.yml/badge.svg)](https://github.com/Dialog-IF/dialog/actions/workflows/build.yml)
-[![NO AI](https://no-ai-badge.nuxy.dev/badge.svg)](https://github.com/nuxy/no-ai-badge#no-ai-badge)
+[![NO AI](https://raw.githubusercontent.com/nuxy/no-ai-badge/master/badge.svg)](https://github.com/nuxy/no-ai-badge#no-ai-badge)
 
 This repository contains the Dialog compiler and interactive debugger, bundled
 with documentation and the Dialog Standard Library.
