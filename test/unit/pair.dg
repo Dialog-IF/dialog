@@ -1,0 +1,16 @@
+%% dgdebug -u pair.dg unit.dg stdlib.dg
+
+#unzip
+(test *)
+(run *) (unzip [[n 0]] into [[n] [0]])
+
+#unzip-2
+(test *)
+(run *) (unzip [[a 0] [b 1]] into [[a b] [0 1]])
+
+(unzip $bindings into $r) (unzip $bindings with [[] []] into $r)
+(unzip [] with [$r-formals $r-arguments] into [$formals $arguments])
+	(reverse $r-formals $formals)
+	(reverse $r-arguments $arguments)
+(unzip [[$var $expr] | $rest] with [$formals $arguments] into $r)
+	(unzip $rest with [[$var | $formals] [$expr | $arguments]] into $r)
